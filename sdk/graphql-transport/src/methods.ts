@@ -1450,10 +1450,18 @@ export const RPC_METHODS: {
             binary_field_handles: 'u16',
             binary_field_instantiations: 'u16',
             binary_friend_decls: 'u16',
+            binary_enum_defs: 'u16',
+            binary_enum_def_instantiations: 'u16',
+            binary_variant_handles: 'u16',
+            binary_variant_instantiation_handles: 'u16',
             max_package_dependencies: 'u32',
             bridge_should_try_to_finalize_committee: 'bool',
             consensus_gc_depth: 'u32',
+            consensus_commits_per_schedule: 'u32',
+            consensus_leader_schedule_window_size: 'u32',
+            consensus_max_acknowledgments_per_block: 'u32',
             scorer_version: 'u16',
+            max_concurrent_execution_workers: 'u16',
         };
 
         for (const { key, value } of protocolConfig.configs) {
