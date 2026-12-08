@@ -70,7 +70,8 @@ jobs:
         run: pnpm turbo build
       - name: Test
         # @iota/ledgerjs-hw-app-iota is tested separately
-        run: pnpm turbo test --filter '!@iota/ledgerjs-hw-app-iota'
+        # TODO: test @iota/isc-sdk again once the EVM test network is back up.
+        run: pnpm turbo test --filter '!@iota/ledgerjs-hw-app-iota' --filter '!@iota/isc-sdk'
       # Pack wallet extension and upload it as an artifact for easy developer use:
       - name: Wallet Extension Has Changes?
         id: wallet-diff
