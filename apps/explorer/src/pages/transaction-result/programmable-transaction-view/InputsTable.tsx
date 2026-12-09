@@ -20,7 +20,13 @@ import clsx from 'clsx';
 import { useCopyToClipboard, useGetObject } from '@iota/core';
 import { type IotaCallArg } from '@iota/iota-sdk/client';
 import { formatDigest } from '@iota/iota-sdk/utils';
-import { ObjectLink, AddressLink, ObjectVideoImage, NameTag } from '~/components';
+import {
+    ObjectLink,
+    AddressLink,
+    ObjectVideoImage,
+    NameTag,
+    TransactionLink,
+} from '~/components';
 import { ExpandableValue } from './ExpandableValue';
 import {
     REGEX_NUMERIC_MOVE_TYPE,
@@ -51,6 +57,10 @@ function CopyButton({ text }: { text: string }): JSX.Element {
 function InputTypeBadge({ input }: { input: IotaCallArg }): JSX.Element {
     if (input.type === 'pure') {
         return <Badge type={BadgeType.Neutral} label="pure" size={BadgeSize.Small} />;
+    }
+
+    if (input.type === 'transactionDependency') {
+        return <Badge type={BadgeType.Neutral} label={input.type} size={BadgeSize.Small} />;
     }
 
     if (input.objectType === 'sharedObject') {
@@ -213,6 +223,10 @@ function InputValueCell({ input }: { input: IotaCallArg }): JSX.Element {
                 )}
             </div>
         );
+    }
+
+    if (input.type === 'transactionDependency') {
+        return <TransactionLink digest={input.digest} copyText={input.digest} />;
     }
 
     const hasRawBytes = !!input.valueType && !!pureValueHex(input.valueType, input.value);
