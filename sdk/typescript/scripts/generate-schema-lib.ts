@@ -18,7 +18,7 @@ export async function createSchemaTsConfigFile(targetFolder: string, minorVersio
             {
                 "name": "gql.tada/ts-plugin",
                 "schema": "./schema.graphql",
-                "tadaOutputLocation": "src/graphql/generated/${minorVersion}/tada-env.d.ts"
+                "tadaOutputLocation": "./tada-env.d.ts"
             }
         ]
     }

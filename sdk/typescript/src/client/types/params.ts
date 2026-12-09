@@ -150,7 +150,16 @@ export interface GetProtocolConfigParams {
 export interface GetTotalTransactionBlocksParams {
     signal?: AbortSignal;
 }
-/** Return the transaction response object. */
+/**
+ * Return the transaction response object. The method will throw an error if the node does not have the
+ * transaction, or its effects when they are needed for the requested fields, or if the requested
+ * transaction or effects can't be converted. A requested field that can't be loaded otherwise, such as
+ * events or balance changes, is left out and the reason is added to `errors`. `timestampMs` is left
+ * out when the node no longer has the checkpoint's summary. Balance and object changes are derived
+ * from the object versions the transaction read, so they can only be returned while the node still
+ * keeps those versions; by default, nodes keep past object versions for fewer epochs than
+ * transactions.
+ */
 export interface GetTransactionBlockParams {
     /** the digest of the queried transaction */
     digest: string;
@@ -174,7 +183,14 @@ export interface MultiGetObjectsParams {
 }
 /**
  * Returns an ordered list of transaction responses The method will throw an error if the input
- * contains any duplicate or the input size exceeds QUERY_MAX_RESULT_LIMIT
+ * contains any duplicate or the input size exceeds QUERY_MAX_RESULT_LIMIT. On a fullnode, the list has
+ * one response per digest, in the order of the input, and data missing for one transaction does not
+ * fail the request: if the node does not have a transaction or its effects, or a requested field such
+ * as events or balance changes can't be loaded or converted, the response for that digest leaves out
+ * the affected fields and the reason is added to its `errors`. Balance and object changes are derived
+ * from the object versions the transaction read, so they can only be returned while the node still
+ * keeps those versions; by default, nodes keep past object versions for fewer epochs than
+ * transactions.
  */
 export interface MultiGetTransactionBlocksParams {
     /** A list of transaction digests. */
@@ -373,6 +389,11 @@ export interface GetNetworkMetricsParams {
  * Return the list of objects owned by an address. Note that if the address owns more than
  * `QUERY_MAX_RESULT_LIMIT` objects, the pagination is not accurate, because previous page may have
  * been updated when the next page is fetched. Please use iotax_queryObjects if this is a concern.
+ *
+ * A full node reads a limited number of objects per page, so a page can hold fewer objects than
+ * `limit`, even none, while `hasNextPage` is true: keep fetching pages until `hasNextPage` is false. A
+ * full node also refuses filters with more than 10 nested levels or more than 64 filters, counting
+ * each object ID of `ObjectIds`.
  */
 export type GetOwnedObjectsParams = {
     /** the owner's IOTA address */
@@ -396,6 +417,22 @@ export interface GetParticipationMetricsParams {
 }
 /** Return the reference gas price for the network */
 export interface GetReferenceGasPriceParams {
+    signal?: AbortSignal;
+}
+/**
+ * Return the ids of the `SmartAccount` objects that have the public key with the given `key_id`
+ * attached.
+ */
+export interface GetSmartAccountsParams {
+    /** The hash of the public key: blake2b256(scheme flag || raw public key bytes). */
+    keyId: string;
+    /**
+     * An optional paging cursor. If provided, the query will start from the next item after the specified
+     * cursor. Default to start from the first item if not specified.
+     */
+    cursor?: string | null | undefined;
+    /** Maximum item returned per page, default to [QUERY_MAX_RESULT_LIMIT] if not specified. */
+    limit?: number | null | undefined;
     signal?: AbortSignal;
 }
 /** Return all [DelegatedStake]. */
@@ -481,21 +518,6 @@ export type QueryTransactionBlocksParams = {
     order?: 'ascending' | 'descending' | null | undefined;
     signal?: AbortSignal;
 } & RpcTypes.IotaTransactionBlockResponseQuery;
-/** Subscribe to a stream of IOTA event */
-export interface SubscribeEventParams {
-    /**
-     * The filter criteria of the event stream. See
-     * [Event filter](https://docs.iota.org/developer/iota-101/using-events#applying-event-filters)
-     * documentation for examples.
-     */
-    filter: RpcTypes.IotaEventFilter;
-    signal?: AbortSignal;
-}
-/** Subscribe to a stream of IOTA transaction effects */
-export interface SubscribeTransactionParams {
-    filter: RpcTypes.TransactionFilter;
-    signal?: AbortSignal;
-}
 /** Create an unsigned batched transaction. */
 export interface UnsafeBatchTransactionParams {
     /** the transaction signer's IOTA address */
