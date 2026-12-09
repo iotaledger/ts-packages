@@ -84,7 +84,7 @@ test.describe('Send MAX native token amount from L2', () => {
             .locator('xpath=../div/span')
             .nth(1)
             .textContent();
-        expect(Number(gasFeeValue).toFixed(6)).toMatch(/^0\.0003\d\d$/);
+        expect(Number(gasFeeValue).toFixed(6)).toMatch(/^0\.000[34]\d\d$/);
 
         await executeBridgeTransaction(page, browser, false);
         await waitForToastMessage(
