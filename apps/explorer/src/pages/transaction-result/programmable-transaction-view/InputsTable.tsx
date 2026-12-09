@@ -20,13 +20,7 @@ import clsx from 'clsx';
 import { useCopyToClipboard, useGetObject } from '@iota/core';
 import { type IotaCallArg } from '@iota/iota-sdk/client';
 import { formatDigest } from '@iota/iota-sdk/utils';
-import {
-    ObjectLink,
-    AddressLink,
-    ObjectVideoImage,
-    NameTag,
-    TransactionLink,
-} from '~/components';
+import { ObjectLink, AddressLink, ObjectVideoImage, NameTag, TransactionLink } from '~/components';
 import { ExpandableValue } from './ExpandableValue';
 import {
     REGEX_NUMERIC_MOVE_TYPE,
