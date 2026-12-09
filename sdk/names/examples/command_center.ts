@@ -26,7 +26,7 @@ const name = process.argv[3] || 'rustisbetterthanjs.iota';
     );
     const address = keypair.toIotaAddress();
 
-    const { url, faucet, graphql } = getNetwork('devnet');
+    const { url, faucet, graphql } = getNetwork('testnet');
 
     const iotaClient = new IotaClient({
         url,
@@ -36,7 +36,7 @@ const name = process.argv[3] || 'rustisbetterthanjs.iota';
 
     const iotaNamesClient = new IotaNamesClient({
         graphQlClient,
-        network: 'devnet',
+        network: 'testnet',
     });
 
     console.log('[Name]:', name);

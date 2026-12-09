@@ -15,7 +15,7 @@ const COUPONS = ['PERCENT_20'];
 (async () => {
     const name = `the-couponer-${Math.floor(Math.random() * 10000)}.iota`;
 
-    const network = Network.Devnet;
+    const network = Network.Testnet;
 
     const { url, graphql, faucet } = getNetwork(network);
 
