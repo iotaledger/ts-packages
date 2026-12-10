@@ -1,7 +1,7 @@
 // Copyright (c) 2026 IOTA Stiftung
 // SPDX-License-Identifier: Apache-2.0
 
-import { Divider, KeyValueInfo, Panel, Title } from '@iota/apps-ui-kit';
+import { KeyValueInfo, Panel, Title } from '@iota/apps-ui-kit';
 import { type IotaAccountClaimKind } from '@iota/iota-sdk/client';
 import {
     SIGNATURE_FLAG_TO_SCHEME,
@@ -42,7 +42,6 @@ export function ClaimAccountView({ accountKind, sender }: ClaimAccountViewProps)
     return (
         <Panel>
             <Title title="Claim" />
-            <Divider />
             <div className="flex flex-col gap-sm p-md--rs">
                 <KeyValueInfo
                     keyText="Claimed Address"

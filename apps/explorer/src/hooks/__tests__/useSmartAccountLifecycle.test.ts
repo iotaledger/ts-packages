@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { type IotaTransactionBlockResponse } from '@iota/iota-sdk/client';
 import { normalizeIotaAddress } from '@iota/iota-sdk/utils';
 
-import { entriesForTransaction } from '../useSmartAccountLifecycle';
+import { entryForTransaction, lifecycleChangeForTransaction } from '../useSmartAccountLifecycle';
 
 const ACCOUNT = normalizeIotaAddress('0xaaa');
 const OTHER_ACCOUNT = normalizeIotaAddress('0xbbb');
@@ -37,11 +37,11 @@ function transaction(
     } as unknown as IotaTransactionBlockResponse;
 }
 
-describe('entriesForTransaction', () => {
+describe('entryForTransaction', () => {
     // A claim creates the account and attaches its key. Two rows against one digest would make a
     // single user action look like two, so it folds to one entry named by the bigger change.
     it('folds a claim into one entry carrying the attached key', () => {
-        const entries = entriesForTransaction(
+        const entry = entryForTransaction(
             transaction([
                 {
                     type: '0x2::builtin_authenticator_functions::PublicKeyAttached',
@@ -55,9 +55,9 @@ describe('entriesForTransaction', () => {
             ACCOUNT,
         );
 
-        expect(entries).toHaveLength(1);
-        const change = entries[0].change as Extract<
-            (typeof entries)[number]['change'],
+        expect(entry).not.toBeNull();
+        const change = entry!.change as Extract<
+            NonNullable<typeof entry>['change'],
             { type: 'created' }
         >;
         expect(change.type).toBe('created');
@@ -67,7 +67,7 @@ describe('entriesForTransaction', () => {
     // Rotating back to the built-in authenticator attaches a key in the same transaction. Devnet
     // HJ6QFURvwWmr does exactly this, and showed up as a bare "Key Attached" row.
     it('names an authenticator rotation by the rotation, not by the key it moved', () => {
-        const entries = entriesForTransaction(
+        const entry = entryForTransaction(
             transaction([
                 {
                     type: '0x2::builtin_authenticator_functions::PublicKeyAttached',
@@ -81,9 +81,9 @@ describe('entriesForTransaction', () => {
             ACCOUNT,
         );
 
-        expect(entries).toHaveLength(1);
-        const change = entries[0].change as Extract<
-            (typeof entries)[number]['change'],
+        expect(entry).not.toBeNull();
+        const change = entry!.change as Extract<
+            NonNullable<typeof entry>['change'],
             { type: 'authenticatorRotated' }
         >;
         expect(change.type).toBe('authenticatorRotated');
@@ -93,7 +93,7 @@ describe('entriesForTransaction', () => {
     // One transaction can touch more than one account, and the node offers no server-side filter
     // for it, so dropping the others is this fold's job.
     it('drops events belonging to another account in the same transaction', () => {
-        const entries = entriesForTransaction(
+        const entry = entryForTransaction(
             transaction([
                 {
                     type: '0x2::builtin_authenticator_functions::PublicKeyRotated',
@@ -107,10 +107,10 @@ describe('entriesForTransaction', () => {
             ACCOUNT,
         );
 
-        expect(entries).toHaveLength(1);
-        expect(entries[0].change.type).toBe('keyRotated');
-        const rotated = entries[0].change as Extract<
-            (typeof entries)[number]['change'],
+        expect(entry).not.toBeNull();
+        expect(entry!.change.type).toBe('keyRotated');
+        const rotated = entry!.change as Extract<
+            NonNullable<typeof entry>['change'],
             { type: 'keyRotated' }
         >;
         expect(rotated.from?.flag()).toBe(0);
@@ -124,7 +124,7 @@ describe('entriesForTransaction', () => {
             '0x2::account::AuthenticatorFunctionRefV1Rotated<0x2::smart_account::SmartAccount>',
             `${normalizeIotaAddress('0x2')}::account::AuthenticatorFunctionRefV1Rotated<0xabc::custom::Account>`,
         ]) {
-            const entries = entriesForTransaction(
+            const entry = entryForTransaction(
                 transaction([
                     {
                         type,
@@ -134,26 +134,26 @@ describe('entriesForTransaction', () => {
                 ACCOUNT,
             );
 
-            expect(entries[0]?.change.type).toBe('authenticatorRotated');
+            expect(entry?.change.type).toBe('authenticatorRotated');
         }
     });
 
     it('ignores unrelated events and transactions with none', () => {
         expect(
-            entriesForTransaction(
+            entryForTransaction(
                 transaction([
                     { type: '0x2::coin::CoinCreated', parsedJson: { account_id: ACCOUNT } },
                     { type: '0xabc::other::PublicKeyRotated', parsedJson: { account_id: ACCOUNT } },
                 ]),
                 ACCOUNT,
             ),
-        ).toEqual([]);
+        ).toBeNull();
 
-        expect(entriesForTransaction(transaction([]), ACCOUNT)).toEqual([]);
+        expect(entryForTransaction(transaction([]), ACCOUNT)).toBeNull();
     });
 
     it('reads a key detach, which is what switching to a custom authenticator does', () => {
-        const entries = entriesForTransaction(
+        const entry = entryForTransaction(
             transaction([
                 {
                     type: '0x2::builtin_authenticator_functions::PublicKeyDetached',
@@ -163,11 +163,68 @@ describe('entriesForTransaction', () => {
             ACCOUNT,
         );
 
-        expect(entries[0].change.type).toBe('keyDetached');
-        const detached = entries[0].change as Extract<
-            (typeof entries)[number]['change'],
+        expect(entry!.change.type).toBe('keyDetached');
+        const detached = entry!.change as Extract<
+            NonNullable<typeof entry>['change'],
             { type: 'keyDetached' }
         >;
         expect(detached.key?.flag()).toBe(0);
+    });
+});
+
+// The transaction page and the lifecycle table must never name the same transaction differently.
+// That guarantee is this function going through the same fold, so it is pinned here.
+describe('lifecycleChangeForTransaction', () => {
+    const rotation = transaction([
+        {
+            type: '0x2::builtin_authenticator_functions::PublicKeyAttached',
+            parsedJson: { account_id: ACCOUNT, public_key: ED25519_KEY },
+        },
+        {
+            type: '0x2::account::AuthenticatorFunctionRefV1Rotated<0x2::smart_account::SmartAccount>',
+            parsedJson: { account_id: ACCOUNT, from: AUTHENTICATOR, to: AUTHENTICATOR },
+        },
+    ]);
+
+    it('agrees with the lifecycle row for the same transaction', () => {
+        const summary = lifecycleChangeForTransaction(rotation);
+
+        expect(summary?.change).toEqual(entryForTransaction(rotation, ACCOUNT)?.change);
+        expect(summary?.accountId).toBe(ACCOUNT);
+    });
+
+    // The transaction page has no account in hand, so it must find one in the events itself.
+    it('reports the account the events belong to', () => {
+        expect(lifecycleChangeForTransaction(rotation)?.accountId).toBe(ACCOUNT);
+    });
+
+    it('returns null for a transaction with no lifecycle events', () => {
+        expect(
+            lifecycleChangeForTransaction(
+                transaction([
+                    { type: '0x2::coin::CoinCreated', parsedJson: { account_id: ACCOUNT } },
+                ]),
+            ),
+        ).toBeNull();
+        expect(lifecycleChangeForTransaction(transaction([]))).toBeNull();
+    });
+
+    // An event whose account_id is missing must not stop a later, well-formed one being found.
+    it('skips a malformed event and keeps looking', () => {
+        const change = lifecycleChangeForTransaction(
+            transaction([
+                {
+                    type: '0x2::builtin_authenticator_functions::PublicKeyAttached',
+                    parsedJson: { public_key: ED25519_KEY },
+                },
+                {
+                    type: '0x2::builtin_authenticator_functions::PublicKeyRotated',
+                    parsedJson: { account_id: ACCOUNT, from: ED25519_KEY, to: SECP256R1_KEY },
+                },
+            ]),
+        );
+
+        expect(change?.change.type).toBe('keyRotated');
+        expect(change?.accountId).toBe(ACCOUNT);
     });
 });

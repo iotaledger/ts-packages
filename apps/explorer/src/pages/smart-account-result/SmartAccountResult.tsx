@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
-    Divider,
     InfoBox,
     InfoBoxStyle,
     InfoBoxType,
@@ -220,7 +219,6 @@ function SmartAccountAuthenticatorPanel({
     return (
         <Panel>
             <Title title="Authenticator" />
-            <Divider />
             <div className="flex flex-col gap-sm p-md--rs">
                 <KeyValueInfo
                     keyText="Authenticator"
@@ -259,7 +257,6 @@ function SmartAccountPublicKeyPanel({
         return (
             <Panel>
                 <Title title="Public Key" />
-                <Divider />
                 <div className="p-md--rs">
                     <span className="text-neutral-40 dark:text-neutral-60 text-body-md">
                         {isBuiltin
@@ -278,7 +275,6 @@ function SmartAccountPublicKeyPanel({
     return (
         <Panel>
             <Title title="Public Key" />
-            <Divider />
             <div className="flex flex-col gap-sm p-md--rs">
                 <KeyValueInfo
                     keyText="Scheme"

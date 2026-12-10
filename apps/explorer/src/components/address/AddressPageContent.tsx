@@ -3,7 +3,7 @@
 
 import { Panel, Title } from '@iota/apps-ui-kit';
 import { type ReactNode } from 'react';
-import { PageSectionAnchor, PageSectionNav } from '~/components/ui';
+import { PageSectionAnchor, PageSectionNav, type PageSectionNavItem } from '~/components/ui';
 import { useAddressBalanceSummary } from '~/hooks';
 import { ErrorBoundary } from '../error-boundary';
 import { AddressStakingTab } from './AddressStakingTab';
@@ -22,9 +22,7 @@ enum AddressPageSection {
  * sections to the nav without this shared component knowing anything about them. Content brings its
  * own panel, since a section may hold more than one.
  */
-export interface AddressPageExtraSection {
-    id: string;
-    label: string;
+export interface AddressPageExtraSection extends PageSectionNavItem {
     content: ReactNode;
 }
 

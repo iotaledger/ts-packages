@@ -21,6 +21,32 @@ type UseSmartAccountDataResult = {
 };
 
 /**
+ * Each field is its own query, so the address page's redirect check and the account page's full
+ * read share one cache entry for the authenticator rather than fetching it twice.
+ */
+function useAuthenticatorField(accountId?: string | null) {
+    const client = useIotaClient();
+    const parentObjectId = normalizeAccountId(accountId);
+
+    return useQuery({
+        queryKey: ['smart-account-authenticator-field', parentObjectId, client],
+        queryFn: () => getAuthenticatorField(client, parentObjectId!),
+        enabled: !!parentObjectId,
+    });
+}
+
+function usePublicKeyField(accountId?: string | null) {
+    const client = useIotaClient();
+    const parentObjectId = normalizeAccountId(accountId);
+
+    return useQuery({
+        queryKey: ['smart-account-public-key-field', parentObjectId, client],
+        queryFn: () => getPublicKeyField(client, parentObjectId!),
+        enabled: !!parentObjectId,
+    });
+}
+
+/**
  * The address page only needs to know whether to redirect, and it blocks its render on the answer,
  * so it reads the one field that decides it rather than the account's whole payload.
  */
@@ -28,45 +54,21 @@ export function useIsSmartAccount(accountId?: string | null): {
     isSmartAccount: boolean;
     isPending: boolean;
 } {
-    const client = useIotaClient();
-    const parentObjectId = normalizeAccountId(accountId);
+    const { data, isPending } = useAuthenticatorField(accountId);
 
-    const { data, isPending } = useQuery({
-        queryKey: ['is-smart-account', parentObjectId, client],
-        queryFn: async () => !!(await getAuthenticatorField(client, parentObjectId!)),
-        enabled: !!parentObjectId,
-    });
-
-    return { isSmartAccount: data ?? false, isPending };
+    return { isSmartAccount: !!data, isPending };
 }
 
 export function useSmartAccountData(accountId?: string | null): UseSmartAccountDataResult {
-    const client = useIotaClient();
-    const parentObjectId = normalizeAccountId(accountId);
-
-    const { data, isPending, isError } = useQuery({
-        queryKey: ['smart-account-data', parentObjectId, client],
-        queryFn: async () => {
-            // A custom authenticator has no attached key, so a missing key field is expected.
-            const [authenticatorField, publicKeyField] = await Promise.all([
-                getAuthenticatorField(client, parentObjectId!),
-                getPublicKeyField(client, parentObjectId!),
-            ]);
-
-            return {
-                isSmartAccount: !!authenticatorField,
-                authenticator: extractAuthenticatorRef(authenticatorField ?? undefined),
-                publicKey: extractPublicKey(publicKeyField ?? undefined),
-            };
-        },
-        enabled: !!parentObjectId,
-    });
+    const authenticatorField = useAuthenticatorField(accountId);
+    // A custom authenticator has no attached key, so a missing key field is expected.
+    const publicKeyField = usePublicKeyField(accountId);
 
     return {
-        isSmartAccount: data?.isSmartAccount ?? false,
-        authenticator: data?.authenticator ?? null,
-        publicKey: data?.publicKey ?? null,
-        isPending,
-        isError,
+        isSmartAccount: !!authenticatorField.data,
+        authenticator: extractAuthenticatorRef(authenticatorField.data ?? undefined),
+        publicKey: extractPublicKey(publicKeyField.data ?? undefined),
+        isPending: authenticatorField.isPending || publicKeyField.isPending,
+        isError: authenticatorField.isError || publicKeyField.isError,
     };
 }

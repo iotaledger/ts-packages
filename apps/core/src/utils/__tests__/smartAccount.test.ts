@@ -8,9 +8,8 @@ import { normalizeIotaAddress } from '@iota/iota-sdk/utils';
 import {
     type AuthenticatorReference,
     extractPublicKey,
-    isAuthenticatorFunctionRefV1Key,
+    isFrameworkStruct,
     isBuiltinAuthenticator,
-    isPublicKeyFieldName,
     AUTHENTICATOR_FIELD_NAME,
     PUBLIC_KEY_FIELD_NAME,
 } from '../smartAccount';
@@ -76,24 +75,41 @@ describe('isBuiltinAuthenticator', () => {
     });
 });
 
-describe('framework struct matchers', () => {
-    it('match short-form and long-form addresses alike', () => {
-        expect(isAuthenticatorFunctionRefV1Key('0x2::account::AuthenticatorFunctionRefV1Key')).toBe(
-            true,
-        );
+describe('isFrameworkStruct', () => {
+    // The node serves these short-form, but a caller may hold the normalized long form.
+    it('matches short-form and long-form addresses alike', () => {
         expect(
-            isAuthenticatorFunctionRefV1Key(`${FRAMEWORK}::account::AuthenticatorFunctionRefV1Key`),
+            isFrameworkStruct(
+                '0x2::account::AuthenticatorFunctionRefV1Key',
+                'account',
+                'AuthenticatorFunctionRefV1Key',
+            ),
         ).toBe(true);
         expect(
-            isPublicKeyFieldName('0x2::builtin_authenticator_functions::PublicKeyFieldName'),
+            isFrameworkStruct(
+                `${FRAMEWORK}::account::AuthenticatorFunctionRefV1Key`,
+                'account',
+                'AuthenticatorFunctionRefV1Key',
+            ),
         ).toBe(true);
     });
 
-    it('reject other structs and unparseable input', () => {
-        expect(isAuthenticatorFunctionRefV1Key('0x2::account::SomethingElse')).toBe(false);
-        expect(isPublicKeyFieldName('0x2::account::AuthenticatorFunctionRefV1Key')).toBe(false);
-        expect(isAuthenticatorFunctionRefV1Key('not a struct tag')).toBe(false);
-        expect(isAuthenticatorFunctionRefV1Key(null)).toBe(false);
+    // The 0x2::account events are generic over the account type; the argument must not affect it.
+    it('ignores type arguments', () => {
+        expect(
+            isFrameworkStruct(
+                '0x2::account::MutableAccountCreated<0x2::smart_account::SmartAccount>',
+                'account',
+                'MutableAccountCreated',
+            ),
+        ).toBe(true);
+    });
+
+    it('rejects another package, another struct and unparseable input', () => {
+        expect(isFrameworkStruct('0x3::account::Foo', 'account', 'Foo')).toBe(false);
+        expect(isFrameworkStruct('0x2::account::SomethingElse', 'account', 'Foo')).toBe(false);
+        expect(isFrameworkStruct('not a struct tag', 'account', 'Foo')).toBe(false);
+        expect(isFrameworkStruct(null, 'account', 'Foo')).toBe(false);
     });
 });
 

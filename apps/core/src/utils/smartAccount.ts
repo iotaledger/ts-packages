@@ -4,10 +4,10 @@
 import { type IotaObjectResponse } from '@iota/iota-sdk/client';
 import {
     SIGNATURE_FLAG_TO_SCHEME,
+    isAttachableToSmartAccount,
     type PublicKey,
     type SignatureFlag,
 } from '@iota/iota-sdk/cryptography';
-import { isAttachableToSmartAccount } from '@iota/iota-sdk/cryptography';
 import { publicKeyFromRawBytes } from '@iota/iota-sdk/verify';
 import { normalizeIotaAddress, parseStructTag } from '@iota/iota-sdk/utils';
 
@@ -62,7 +62,15 @@ export function isBuiltinAuthenticator(reference: AuthenticatorReference | null)
     );
 }
 
-function isFrameworkStruct(type: string | null | undefined, module: string, name: string): boolean {
+/**
+ * The node serves framework struct tags short-form (`0x2::...`), and the `0x2::account` types are
+ * generic over the account, so only address, module and name are compared.
+ */
+export function isFrameworkStruct(
+    type: string | null | undefined,
+    module: string,
+    name: string,
+): boolean {
     if (!type) return false;
 
     try {
@@ -75,14 +83,6 @@ function isFrameworkStruct(type: string | null | undefined, module: string, name
     } catch {
         return false;
     }
-}
-
-export function isAuthenticatorFunctionRefV1Key(type?: string | null): boolean {
-    return isFrameworkStruct(type, AUTHENTICATOR_MODULE, AUTHENTICATOR_KEY_STRUCT);
-}
-
-export function isPublicKeyFieldName(type?: string | null): boolean {
-    return isFrameworkStruct(type, BUILTIN_AUTHENTICATOR_MODULE, PUBLIC_KEY_KEY_STRUCT);
 }
 
 export function normalizeAccountId(accountId?: string | null): string | null {
@@ -103,7 +103,7 @@ function unwrapFields(value: unknown): Record<string, unknown> | null {
     if (!value || typeof value !== 'object') return null;
 
     const record = value as Record<string, unknown>;
-    return (record.fields as Record<string, unknown> | undefined) ?? record ?? null;
+    return (record.fields as Record<string, unknown> | undefined) ?? record;
 }
 
 function dynamicFieldValue(data: IotaObjectResponse | undefined): unknown {

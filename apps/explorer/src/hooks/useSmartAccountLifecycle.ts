@@ -5,6 +5,7 @@ import { useIotaClient } from '@iota/dapp-kit';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import {
     type AuthenticatorReference,
+    isFrameworkStruct,
     normalizeAccountId,
     parseAuthenticatorRef,
     parsePublicKey,
@@ -15,11 +16,10 @@ import {
     type IotaTransactionBlockResponse,
     type PaginatedTransactionResponse,
 } from '@iota/iota-sdk/client';
-import { normalizeIotaAddress, parseStructTag } from '@iota/iota-sdk/utils';
+import { normalizeIotaAddress } from '@iota/iota-sdk/utils';
 
-const PAGE_LIMIT = 10;
+export const LIFECYCLE_PAGE_SIZE = 10;
 
-const FRAMEWORK_ADDRESS = normalizeIotaAddress('0x2');
 const ACCOUNT_MODULE = 'account';
 const BUILTIN_MODULE = 'builtin_authenticator_functions';
 
@@ -41,7 +41,6 @@ export type SmartAccountLifecycleChange =
       };
 
 export type SmartAccountLifecycleEntry = {
-    id: string;
     digest: string;
     timestampMs: number | null;
     change: SmartAccountLifecycleChange;
@@ -54,29 +53,11 @@ export type SmartAccountLifecyclePage = {
     hasNextPage: boolean;
 };
 
-/**
- * The node serves framework struct tags short-form (`0x2::...`) and the `0x2::account` events are
- * generic over the account type, so the type argument is ignored and only address, module and name
- * are compared. That also keeps third-party account types a one-line change away.
- */
-function matchesEventStruct(type: string, module: string, name: string): boolean {
-    try {
-        const parsed = parseStructTag(type);
-        return (
-            normalizeIotaAddress(parsed.address) === FRAMEWORK_ADDRESS &&
-            parsed.module === module &&
-            parsed.name === name
-        );
-    } catch {
-        return false;
-    }
-}
-
 function toChange(event: IotaEvent): SmartAccountLifecycleChange | null {
     const json = event.parsedJson as Record<string, unknown> | undefined;
     if (!json) return null;
 
-    if (matchesEventStruct(event.type, ACCOUNT_MODULE, 'MutableAccountCreated')) {
+    if (isFrameworkStruct(event.type, ACCOUNT_MODULE, 'MutableAccountCreated')) {
         return {
             type: 'created',
             authenticator: parseAuthenticatorRef(json.authenticator),
@@ -84,7 +65,7 @@ function toChange(event: IotaEvent): SmartAccountLifecycleChange | null {
         };
     }
 
-    if (matchesEventStruct(event.type, ACCOUNT_MODULE, 'AuthenticatorFunctionRefV1Rotated')) {
+    if (isFrameworkStruct(event.type, ACCOUNT_MODULE, 'AuthenticatorFunctionRefV1Rotated')) {
         return {
             type: 'authenticatorRotated',
             from: parseAuthenticatorRef(json.from),
@@ -93,15 +74,15 @@ function toChange(event: IotaEvent): SmartAccountLifecycleChange | null {
         };
     }
 
-    if (matchesEventStruct(event.type, BUILTIN_MODULE, 'PublicKeyAttached')) {
+    if (isFrameworkStruct(event.type, BUILTIN_MODULE, 'PublicKeyAttached')) {
         return { type: 'keyAttached', key: parsePublicKey(json.public_key) };
     }
 
-    if (matchesEventStruct(event.type, BUILTIN_MODULE, 'PublicKeyDetached')) {
+    if (isFrameworkStruct(event.type, BUILTIN_MODULE, 'PublicKeyDetached')) {
         return { type: 'keyDetached', key: parsePublicKey(json.public_key) };
     }
 
-    if (matchesEventStruct(event.type, BUILTIN_MODULE, 'PublicKeyRotated')) {
+    if (isFrameworkStruct(event.type, BUILTIN_MODULE, 'PublicKeyRotated')) {
         return {
             type: 'keyRotated',
             from: parsePublicKey(json.from),
@@ -118,10 +99,10 @@ function toChange(event: IotaEvent): SmartAccountLifecycleChange | null {
  * action look like several, so a transaction folds to at most one entry, named by the most
  * significant change it made, with the key it moved carried alongside.
  */
-export function entriesForTransaction(
+export function entryForTransaction(
     transaction: IotaTransactionBlockResponse,
     accountId: string,
-): SmartAccountLifecycleEntry[] {
+): SmartAccountLifecycleEntry | null {
     const timestampMs = transaction.timestampMs ? Number(transaction.timestampMs) : null;
 
     const changes = (transaction.events ?? []).flatMap((event) => {
@@ -139,7 +120,7 @@ export function entriesForTransaction(
         return change ? [change] : [];
     });
 
-    if (!changes.length) return [];
+    if (!changes.length) return null;
 
     const movedKey =
         changes.find((change) => change.type === 'keyAttached' || change.type === 'keyDetached')
@@ -154,7 +135,7 @@ export function entriesForTransaction(
           ? { ...authenticatorRotated, key: movedKey }
           : changes[0];
 
-    return [{ id: transaction.digest, digest: transaction.digest, timestampMs, change }];
+    return { digest: transaction.digest, timestampMs, change };
 }
 
 /**
@@ -176,12 +157,12 @@ export function useSmartAccountLifecycle(accountId?: string | null) {
                 filter: { ChangedObject: normalized! },
                 order: 'descending',
                 cursor: pageParam as string | null,
-                limit: PAGE_LIMIT,
+                limit: LIFECYCLE_PAGE_SIZE,
                 options: { showEvents: true },
             });
 
-            const entries = response.data.flatMap((transaction) =>
-                entriesForTransaction(transaction, normalized!),
+            const entries = response.data.flatMap(
+                (transaction) => entryForTransaction(transaction, normalized!) ?? [],
             );
 
             return {
@@ -210,7 +191,7 @@ export function lifecycleChangeForTransaction(
         const accountId = (event.parsedJson as Record<string, unknown> | undefined)?.account_id;
         if (typeof accountId !== 'string') continue;
 
-        const [entry] = entriesForTransaction(transaction, normalizeIotaAddress(accountId));
+        const entry = entryForTransaction(transaction, normalizeIotaAddress(accountId));
         if (entry) return { accountId: normalizeIotaAddress(accountId), change: entry.change };
     }
 

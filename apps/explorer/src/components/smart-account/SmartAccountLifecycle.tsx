@@ -5,12 +5,10 @@ import { InfoBox, InfoBoxStyle, InfoBoxType, Panel, Title } from '@iota/apps-ui-
 import { Info, Warning } from '@iota/apps-ui-icons';
 import { useCursorPagination } from '@iota/core';
 import { Pagination, PlaceholderTable, TableCard } from '~/components/ui';
-import { useSmartAccountLifecycle } from '~/hooks';
+import { LIFECYCLE_PAGE_SIZE, useSmartAccountLifecycle } from '~/hooks/useSmartAccountLifecycle';
 import { generateSmartAccountLifecycleTableColumns } from '~/lib/ui';
 import { getInternalPath } from '~/lib/utils';
 import { RETENTION_BANNER_TEXT, RETENTION_BANNER_TITLE } from '~/lib/constants';
-
-const LIFECYCLE_PAGE_SIZE = 10;
 
 interface SmartAccountLifecycleProps {
     accountId: string;

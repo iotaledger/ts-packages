@@ -7,7 +7,7 @@ import { formatDigest } from '@iota/iota-sdk/utils';
 import { DateDisplay } from '~/components';
 import { TransactionLink } from '~/components/ui';
 import { SMART_ACCOUNT_CHANGE_LABELS } from '~/lib/constants';
-import { SmartAccountChangeDetails } from '~/components/smart-account';
+import { SmartAccountChangeDetails } from '~/components/smart-account/SmartAccountChangeDetails';
 import { type SmartAccountLifecycleEntry } from '~/hooks/useSmartAccountLifecycle';
 
 export function generateSmartAccountLifecycleTableColumns(): ColumnDef<SmartAccountLifecycleEntry>[] {
@@ -40,7 +40,7 @@ export function generateSmartAccountLifecycleTableColumns(): ColumnDef<SmartAcco
             cell({ row }) {
                 return (
                     <TableCellBase>
-                        <div className="text-neutral-10 dark:text-neutral-92 max-w-[420px] truncate text-body-md">
+                        <div className="text-neutral-10 dark:text-neutral-92 text-body-md">
                             <SmartAccountChangeDetails change={row.original.change} />
                         </div>
                     </TableCellBase>
