@@ -45,6 +45,7 @@ import {
     lifecycleChangeForTransaction,
 } from '~/hooks/useSmartAccountLifecycle';
 import { SMART_ACCOUNT_CHANGE_LABELS } from '~/lib/constants';
+import { SmartAccountChangeDetails } from '~/components/smart-account';
 
 const MAX_VISIBLE_LINES = 3;
 const SYSTEM_PACKAGE_ID = normalizeIotaAddress(IOTA_SYSTEM_ADDRESS);
@@ -317,6 +318,7 @@ function ActionSummaryLine({ action }: { action: SummaryAction }): JSX.Element {
                     <span className="font-medium">
                         {SMART_ACCOUNT_CHANGE_LABELS[action.change.type]}
                     </span>
+                    <SmartAccountChangeDetails change={action.change} />
                     <span>on</span>
                     <NameTag id={action.accountId} copyable />
                 </SummaryLine>
