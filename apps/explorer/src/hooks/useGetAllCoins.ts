@@ -193,9 +193,12 @@ async function fetchCoinObjects(
  * exist all the same, so it is described with what the type itself says and
  * nothing else.
  */
-function coinWithoutMetadata(coinType: string): CoinWithoutPublishInfo[] {
-    const { address, typeParams } = parseStructTag(coinType);
-    if (!typeParams.length) return [];
+async function coinWithoutMetadata(
+    client: IotaClient,
+    coinType: string,
+): Promise<CoinWithoutPublishInfo[]> {
+    const { address, module, name, typeParams } = parseStructTag(coinType);
+    if (!typeParams.length || !(await canBeCoinType(client, address, module, name))) return [];
 
     return [
         {
@@ -210,6 +213,34 @@ function coinWithoutMetadata(coinType: string): CoinWithoutPublishInfo[] {
             supply: null,
         },
     ];
+}
+
+async function canBeCoinType(
+    client: IotaClient,
+    packageId: string,
+    module: string,
+    struct: string,
+): Promise<boolean> {
+    try {
+        const { abilities } = await client.getNormalizedMoveStruct({
+            package: packageId,
+            module,
+            struct,
+        });
+        // Minting takes a witness value of the coin type, which needs `drop`.
+        return abilities.abilities.includes('Drop');
+    } catch {
+        return false;
+    }
+}
+
+async function fetchCoin(
+    graphQLClient: GraphQLClient,
+    client: IotaClient,
+    coinType: string,
+): Promise<CoinWithoutPublishInfo[]> {
+    const coins = await fetchCoinByType(graphQLClient, coinType);
+    return coins.length ? coins : coinWithoutMetadata(client, coinType);
 }
 
 async function fetchCoinByType(
@@ -355,7 +386,7 @@ export function useGetAllCoins(pageSize = PAGE_SIZE, coinType?: string | null) {
         initialPageParam: { source: 'metadata', cursor: null } satisfies CoinsPageParam,
         queryFn: async ({ pageParam }) => {
             const { coins, nextCursor } = coinType
-                ? { coins: await fetchCoinByType(iotaGraphQLClient!, coinType), nextCursor: null }
+                ? { coins: await fetchCoin(iotaGraphQLClient!, client, coinType), nextCursor: null }
                 : await fetchCoinsPage(iotaGraphQLClient!, pageSize, pageParam as CoinsPageParam);
             const coinsWithPublishInfo = await withPublishInfo(client, coins);
             await cacheCreatorNames(iotaGraphQLClient!, queryClient, coinsWithPublishInfo);
@@ -379,11 +410,8 @@ export function useGetCoin(coinType: string): UseQueryResult<OnChainCoin | null,
         // oxlint-disable-next-line @tanstack/query/exhaustive-deps
         queryKey: ['coin', coinType],
         queryFn: async () => {
-            const coins = await fetchCoinByType(iotaGraphQLClient!, coinType);
-            const [coin] = await withPublishInfo(
-                client,
-                coins.length ? coins : coinWithoutMetadata(coinType),
-            );
+            const coins = await fetchCoin(iotaGraphQLClient!, client, coinType);
+            const [coin] = await withPublishInfo(client, coins);
             if (!coin) return null;
             await cacheCreatorNames(iotaGraphQLClient!, queryClient, [coin]);
             return coin;

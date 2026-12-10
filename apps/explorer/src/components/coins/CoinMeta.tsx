@@ -39,7 +39,7 @@ export function CoinMeta({
                         </div>
                         <div className="flex min-w-0 flex-col gap-sm">
                             <div className="flex flex-row flex-wrap items-center gap-x-sm gap-y-xs">
-                                <span className="text-headline-md text-iota-neutral-10 dark:text-iota-neutral-92">
+                                <span className="min-w-0 text-headline-md text-iota-neutral-10 [overflow-wrap:anywhere] dark:text-iota-neutral-92">
                                     {name}
                                 </span>
                                 <div className="flex flex-row flex-wrap items-center gap-x-sm gap-y-xs">
