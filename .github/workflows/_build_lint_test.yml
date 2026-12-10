@@ -30,11 +30,11 @@ jobs:
     env:
       VITE_EVM_BRIDGE_DEFAULT_NETWORK: ${{ secrets.EVM_BRIDGE_PREVIEW_DEFAULT_NETWORK }}
       VITE_EVM_BRIDGE_CONFIG: ${{ secrets.EVM_BRIDGE_CONFIG_TESTS }}
-      NEXT_PUBLIC_NAMES_DAPP_DEFAULT_NETWORK: "devnet"
+      NEXT_PUBLIC_NAMES_DAPP_DEFAULT_NETWORK: "testnet"
       NEXT_PUBLIC_NAMES_DAPP_CONFIG: |
         {
-          "devnet":{
-              "network": "devnet",
+          "testnet":{
+              "network": "testnet",
               "namesDisplayUrl": "http://localhost",
               "indexerUrl": "http://localhost:3030",
               "baseUrl": "http://localhost:3005"
