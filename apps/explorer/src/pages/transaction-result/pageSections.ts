@@ -8,6 +8,7 @@ export enum PageSection {
     Effects = 'effects-section',
     Changes = 'changes-section',
     ProgrammableTx = 'ptb-section',
+    ClaimAccount = 'claim-account-section',
     Events = 'events-section',
 }
 
@@ -18,5 +19,6 @@ export const PAGE_SECTION_LABELS: Record<PageSection, string> = {
     [PageSection.Effects]: 'Effects',
     [PageSection.Changes]: 'Changes',
     [PageSection.ProgrammableTx]: 'Programmable Tx',
+    [PageSection.ClaimAccount]: 'Claim',
     [PageSection.Events]: 'Events',
 };

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Panel, Title } from '@iota/apps-ui-kit';
+import { type ReactNode } from 'react';
 import { PageSectionAnchor, PageSectionNav } from '~/components/ui';
 import { useAddressBalanceSummary } from '~/hooks';
 import { ErrorBoundary } from '../error-boundary';
@@ -16,11 +17,26 @@ enum AddressPageSection {
     Staking = 'staking-section',
 }
 
-interface AddressPageContentProps {
-    address: string;
+/**
+ * A section contributed by the page that owns this content, so that an account type can add its own
+ * sections to the nav without this shared component knowing anything about them. Content brings its
+ * own panel, since a section may hold more than one.
+ */
+export interface AddressPageExtraSection {
+    id: string;
+    label: string;
+    content: ReactNode;
 }
 
-export function AddressPageContent({ address }: AddressPageContentProps): JSX.Element {
+interface AddressPageContentProps {
+    address: string;
+    extraSections?: AddressPageExtraSection[];
+}
+
+export function AddressPageContent({
+    address,
+    extraSections = [],
+}: AddressPageContentProps): JSX.Element {
     const {
         stakedBalance,
         timelockedStakedBalance,
@@ -44,6 +60,7 @@ export function AddressPageContent({ address }: AddressPageContentProps): JSX.El
     const sections = [
         { id: AddressPageSection.Portfolio, label: 'Portfolio' },
         ...(showStakingSection ? [{ id: AddressPageSection.Staking, label: 'Staking' }] : []),
+        ...extraSections.map(({ id, label }) => ({ id, label })),
         { id: AddressPageSection.Activity, label: 'Activity' },
     ];
 
@@ -75,6 +92,11 @@ export function AddressPageContent({ address }: AddressPageContentProps): JSX.El
                             </Panel>
                         </PageSectionAnchor>
                     )}
+                    {extraSections.map(({ id, content }) => (
+                        <PageSectionAnchor key={id} id={id}>
+                            <div className="flex flex-col gap-lg">{content}</div>
+                        </PageSectionAnchor>
+                    ))}
                     <PageSectionAnchor id={AddressPageSection.Activity}>
                         <Panel>
                             <div className="py-sm">

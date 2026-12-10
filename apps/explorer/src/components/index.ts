@@ -24,6 +24,7 @@ export * from './transaction-blocks-for-address';
 export * from './transactions';
 export * from './ui';
 export * from './validator';
+export * from './smart-account';
 
 export * from './AddressesCardGraph';
 export * from './AreaGraph';

@@ -34,6 +34,7 @@ export function TransactionView({ transaction }: TransactionViewProps): JSX.Elem
 
     const isProgrammableTransaction =
         transaction.transaction?.data.transaction?.kind === 'ProgrammableTransaction';
+    const isClaimAccount = transaction.transaction?.data.transaction?.kind === 'ClaimAccount';
     const hasEvents = !!transaction.events?.length;
     const sender = transaction.transaction?.data.sender;
     const isSystemTransaction =
@@ -52,6 +53,7 @@ export function TransactionView({ transaction }: TransactionViewProps): JSX.Elem
         ...(isAdvancedMode && hasEffects ? [PageSection.Effects] : []),
         ...(hasChanges ? [PageSection.Changes] : []),
         ...(isProgrammableTransaction ? [PageSection.ProgrammableTx] : []),
+        ...(isClaimAccount ? [PageSection.ClaimAccount] : []),
         ...(hasEvents ? [PageSection.Events] : []),
     ].map((section) => ({ id: section, label: PAGE_SECTION_LABELS[section] }));
 

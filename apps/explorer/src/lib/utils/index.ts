@@ -20,3 +20,5 @@ export * from './toCoinType';
 export * from './getCoinPagePath';
 export * from './getInternalPath';
 export * from './findMatchingRecognizedCoin';
+export * from './smartAccountFields';
+export * from './searchablePublicKey';

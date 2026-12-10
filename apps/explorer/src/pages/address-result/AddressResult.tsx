@@ -24,7 +24,7 @@ import {
 } from '@iota/core';
 import { isValidIotaName } from '@iota/iota-names-sdk';
 import { isValidIotaAddress, trimOrFormatAddress } from '@iota/iota-sdk/utils';
-import { useAbstractAccountData, useValidatorByAddress } from '~/hooks';
+import { useIsSmartAccount, useValidatorByAddress } from '~/hooks';
 import { Badge, BadgeSize, BadgeType, InfoBox, InfoBoxType, InfoBoxStyle } from '@iota/apps-ui-kit';
 import { cx } from 'class-variance-authority';
 
@@ -145,9 +145,9 @@ export function AddressResultPage(): JSX.Element {
     const { id } = useParams();
     const { search } = useLocation();
     const isAddressInput = isValidIotaAddress(id || '');
-    const { isAbstractAccount, isPending } = useAbstractAccountData(isAddressInput ? id : null);
+    const { isSmartAccount, isPending } = useIsSmartAccount(isAddressInput ? id : null);
 
-    if (isAddressInput && !isPending && isAbstractAccount) {
+    if (isAddressInput && !isPending && isSmartAccount) {
         return <Navigate to={`/account/${id}${search}`} replace />;
     }
 

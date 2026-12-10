@@ -9,6 +9,7 @@ import {
 import { ProgrammableTransactionCard } from '~/pages/transaction-result/programmable-transaction-view/ProgrammableTransactionCard';
 import { PtbHighlightProvider } from '~/pages/transaction-result/programmable-transaction-view/PtbHighlight';
 import { Events } from '~/pages/transaction-result/Events';
+import { ClaimAccountView } from '~/pages/transaction-result/ClaimAccountView';
 import { PAGE_SECTION_SCROLL_MARGIN } from '~/components/ui';
 import { PageSection } from './pageSections';
 
@@ -17,12 +18,13 @@ interface TransactionDataProps {
 }
 
 export function TransactionData({ transaction }: TransactionDataProps): JSX.Element {
-    const transactionKindName = transaction.transaction?.data.transaction.kind;
+    const transactionKind = transaction.transaction?.data.transaction;
 
-    const isProgrammableTransaction = transactionKindName === 'ProgrammableTransaction';
+    const isProgrammableTransaction = transactionKind?.kind === 'ProgrammableTransaction';
 
     const programmableTxn = transaction.transaction!.data.transaction as ProgrammableTransaction;
     const hasEvents = !!transaction.events?.length;
+    const sender = transaction.transaction?.data.sender;
 
     return (
         <div className="flex w-full flex-col gap-3 md:gap-6">
@@ -35,6 +37,11 @@ export function TransactionData({ transaction }: TransactionDataProps): JSX.Elem
                         />
                     </div>
                 </PtbHighlightProvider>
+            )}
+            {transactionKind?.kind === 'ClaimAccount' && sender && (
+                <div id={PageSection.ClaimAccount} className={PAGE_SECTION_SCROLL_MARGIN}>
+                    <ClaimAccountView accountKind={transactionKind.account_kind} sender={sender} />
+                </div>
             )}
             {hasEvents && (
                 <div id={PageSection.Events} className={PAGE_SECTION_SCROLL_MARGIN}>

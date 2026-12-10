@@ -51,6 +51,7 @@ import type {
     GetNormalizedMoveStructParams,
     GetObjectParams,
     GetOwnedObjectsParams,
+    GetSmartAccountsParams,
     GetProtocolConfigParams,
     GetStakesByIdsParams,
     GetStakesParams,
@@ -64,6 +65,7 @@ import type {
     Order,
     PaginatedCoins,
     PaginatedEvents,
+    PaginatedObjectIDs,
     PaginatedObjectsResponse,
     PaginatedTransactionResponse,
     ProtocolConfig,
@@ -380,6 +382,23 @@ export class IotaClient {
         return await this.transport.request({
             method: 'iota_getNormalizedMoveStruct',
             params: [input.package, input.module, input.struct],
+            signal: input.signal,
+        });
+    }
+
+    /**
+     * Get the ids of the `SmartAccount` objects that have the public key with the given `keyId`
+     * attached. `keyId` is `blake2b256(scheme flag || raw public key bytes)`, Base58-encoded; see
+     * `smartAccountKeyId`.
+     */
+    async getSmartAccounts(input: GetSmartAccountsParams): Promise<PaginatedObjectIDs> {
+        if (!input.keyId) {
+            throw new Error('Invalid key id');
+        }
+
+        return await this.transport.request({
+            method: 'iotax_getSmartAccounts',
+            params: [input.keyId, input.cursor, input.limit],
             signal: input.signal,
         });
     }
