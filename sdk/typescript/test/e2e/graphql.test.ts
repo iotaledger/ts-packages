@@ -139,7 +139,7 @@ describe('GraphQL client', () => {
     });
 });
 
-describe('GraphQL transactionBlocksByDigests', () => {
+describe('GraphQL transactionsByDigests', () => {
     let toolbox: TestToolbox;
     let transactionBlockDigest: string;
     let anotherTransactionBlockDigest: string;
@@ -181,35 +181,37 @@ describe('GraphQL transactionBlocksByDigests', () => {
         });
     });
 
-    const transactionBlocksByDigestsQuery = graphql(`
-        query transactionBlocksByDigests($digests: [String!]!) {
-            transactionBlocksByDigests(digests: $digests) {
-                digest
+    const transactionsByDigestsQuery = graphql(`
+        query transactionsByDigests($digests: [String!]!) {
+            transactionsByDigests(digests: $digests) {
+                nodes {
+                    digest
+                }
             }
         }
     `);
 
-    test('transactionBlocksByDigests - single digest', async () => {
+    test('transactionsByDigests - single digest', async () => {
         const result = await client.query({
-            query: transactionBlocksByDigestsQuery,
+            query: transactionsByDigestsQuery,
             variables: { digests: [transactionBlockDigest] },
         });
 
-        const txBlocks = result.data?.transactionBlocksByDigests;
+        const txBlocks = result.data?.transactionsByDigests.nodes;
         expect(txBlocks).toHaveLength(1);
         expect(txBlocks![0]).toBeTruthy();
         expect(txBlocks![0]?.digest).toBe(transactionBlockDigest);
     });
 
-    test('transactionBlocksByDigests - multiple digests', async () => {
+    test('transactionsByDigests - multiple digests', async () => {
         const result = await client.query({
-            query: transactionBlocksByDigestsQuery,
+            query: transactionsByDigestsQuery,
             variables: {
                 digests: [transactionBlockDigest, anotherTransactionBlockDigest],
             },
         });
 
-        const txBlocks = result.data?.transactionBlocksByDigests;
+        const txBlocks = result.data?.transactionsByDigests.nodes;
         expect(txBlocks).toHaveLength(2);
         expect(txBlocks![0]).toBeTruthy();
         expect(txBlocks![0]?.digest).toBe(transactionBlockDigest);
@@ -217,14 +219,14 @@ describe('GraphQL transactionBlocksByDigests', () => {
         expect(txBlocks![1]?.digest).toBe(anotherTransactionBlockDigest);
     });
 
-    test('transactionBlocksByDigests - with non-existent digest', async () => {
+    test('transactionsByDigests - with non-existent digest', async () => {
         const nonExistentDigest = 'C6G8PsqwNpMqrK7ApwuQUvDgzkFcUaUy6Y5ycrAN2q3F';
         const result = await client.query({
-            query: transactionBlocksByDigestsQuery,
+            query: transactionsByDigestsQuery,
             variables: { digests: [nonExistentDigest] },
         });
 
-        const txBlocks = result.data?.transactionBlocksByDigests;
+        const txBlocks = result.data?.transactionsByDigests.nodes;
         expect(txBlocks).toHaveLength(1);
         expect(txBlocks![0]).toBeNull();
     });
