@@ -101,11 +101,15 @@ export const ADDRESSES_ALIASES: KnownAddresses = {
         name: 'IOTA Testnet Faucet',
     },
     '0x381d5b5fa3ae0ba5b3d0ce3421a43d48397cf6eb2a87e624d56dec5e68e7c7e9': {
-        name: 'Scam',
+        name: 'Scam', // Virtue hacker
         isScam: true,
     },
     '0x49c4e917a0d6ca7da640b0267123e5416457e88651e06a79f99dc2fd7b88dbbf': {
-        name: 'Scam',
+        name: 'Scam', // Virtue hacker
+        isScam: true,
+    },
+    '0xf13711ce41094ee402bd82784b7892870bdf87f0bc4c87546227d62c6711c102': {
+        name: 'Scam', // IOTA EVM incident hacker
         isScam: true,
     },
 };
