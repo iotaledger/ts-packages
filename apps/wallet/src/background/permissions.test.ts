@@ -37,6 +37,8 @@ vi.mock('webextension-polyfill', () => ({
         windows: {
             getLastFocused: async () => ({}),
             create: async () => ({ id: POPUP_WINDOW_ID }),
+            get: async (windowId: number) => ({ id: windowId }),
+            update: async (windowId: number) => ({ id: windowId }),
             onRemoved: {
                 addListener: (listener: (windowId: number) => void) =>
                     windowRemovedListeners.add(listener),
@@ -77,9 +79,11 @@ function getStoredPermission() {
     return (storage.get('permissions') as Record<string, Permission>)[ORIGIN];
 }
 
-function closePopupWindow() {
-    windowRemovedListeners.forEach((listener) => listener(POPUP_WINDOW_ID));
+function closeWindow(windowId: number = POPUP_WINDOW_ID) {
+    windowRemovedListeners.forEach((listener) => listener(windowId));
 }
+
+const closePopupWindow = closeWindow;
 
 describe('Permissions', () => {
     beforeEach(() => {
@@ -122,5 +126,52 @@ describe('Permissions', () => {
         expect(postMessage).not.toHaveBeenCalled();
         expect(getStoredPermission().allowed).toBe(true);
         subscription.unsubscribe();
+    });
+
+    // The connect page posts the response and calls window.close() without waiting for the
+    // background to store it (site-connect/index.tsx handleOnSubmit), so this interleaving is the
+    // normal one, not an edge case.
+    it('does not reject when the popup closes immediately after approving', async () => {
+        const { connection, postMessage } = createConnection();
+        const subscription = Permissions.permissionReply.subscribe();
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        Permissions.handlePermissionResponse({
+            type: 'permission-response',
+            id: getStoredPermission().id,
+            accounts: ['0x1'],
+            allowed: true,
+            responseDate: new Date().toISOString(),
+        });
+        closePopupWindow();
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(postMessage).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                payload: expect.objectContaining({ error: true }),
+            }),
+        );
+        expect(getStoredPermission().allowed).toBe(true);
+        subscription.unsubscribe();
+    });
+
+    // A second connect call for an origin that already has a pending request re-focuses the open
+    // popup. Only that popup's closure answers the request: the stream carries every window.
+    it('ignores the closure of an unrelated window while re-focusing the popup', async () => {
+        const { connection, postMessage } = createConnection();
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        await Permissions.startRequestPermissions(['viewAccount'], connection, 'second-msg-id');
+
+        closeWindow(POPUP_WINDOW_ID + 1);
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(postMessage).not.toHaveBeenCalled();
+        expect(getStoredPermission().responseDate).toBeNull();
+
+        closeWindow();
+
+        await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
+        expect(getStoredPermission().allowed).toBe(false);
     });
 });
