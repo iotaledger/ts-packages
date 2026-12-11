@@ -7,7 +7,7 @@ import { useGetDefaultIotaName } from '@iota/core';
 import { type IotaArgument, type IotaCallArg } from '@iota/iota-sdk/client';
 import { formatAddress } from '@iota/iota-sdk/utils';
 import clsx from 'clsx';
-import { NameTag, AddressLink } from '~/components/ui';
+import { NameTag, AddressLink, TransactionLink } from '~/components/ui';
 import {
     REGEX_NUMBER,
     decodeVectorU8Value,
@@ -44,6 +44,10 @@ function InlineInputValue({ input }: { input?: IotaCallArg }): JSX.Element {
 
     if (input.type === 'object') {
         return <ObjectInputArg objectId={input.objectId} />;
+    }
+
+    if (input.type === 'transactionDependency') {
+        return <TransactionLink digest={input.digest} />;
     }
 
     if (input.type === 'pure' && input.valueType === 'address') {
@@ -85,6 +89,10 @@ function inputTooltipText(input: IotaCallArg | undefined, index: number): string
 
     if (input.type === 'object') {
         return `Input #${index} · ${input.objectType}`;
+    }
+
+    if (input.type === 'transactionDependency') {
+        return `Input #${index} · ${input.type}`;
     }
 
     return `Input #${index} · ${input.valueType ?? 'pure'}`;

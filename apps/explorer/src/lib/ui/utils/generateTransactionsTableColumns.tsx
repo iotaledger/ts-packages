@@ -33,6 +33,7 @@ const READABLE_TX_KIND_LABELS: Record<
     Genesis: 'Genesis',
     RandomnessStateUpdate: 'Randomness Update',
     TransactionDenyRulesUpdate: 'Deny Rules Update',
+    ClaimAccount: 'Claim Account',
 };
 
 export function getTransactionTypeLabel(

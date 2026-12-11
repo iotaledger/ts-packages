@@ -10,7 +10,6 @@ export const AUCTION_MIN_OVERBID_VALUE_IOTA =
     (() => {
         switch (getDefaultNetwork()) {
             case Network.Localnet:
-            case Network.Devnet:
                 return BigInt(1);
             default:
                 return BigInt(10);

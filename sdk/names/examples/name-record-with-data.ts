@@ -14,7 +14,7 @@ import { IotaNamesTransaction } from '../src/iota-names-transaction.js';
 (async () => {
     const name = `test-fields-${Math.floor(Math.random() * 10000000)}.iota`;
 
-    const network = Network.Devnet;
+    const network = Network.Testnet;
     const { url, graphql, faucet } = getNetwork(network);
 
     const keypair = new Ed25519Keypair();

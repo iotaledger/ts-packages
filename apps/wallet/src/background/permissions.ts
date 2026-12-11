@@ -5,18 +5,7 @@
 import { ALL_PERMISSION_TYPES, isValidPermissionTypes } from '_payloads/permissions';
 import type { Permission, PermissionResponse, PermissionType } from '_payloads/permissions';
 import mitt from 'mitt';
-import {
-    catchError,
-    concatMap,
-    defaultIfEmpty,
-    filter,
-    firstValueFrom,
-    from,
-    map,
-    mergeWith,
-    share,
-    Subject,
-} from 'rxjs';
+import { catchError, concatMap, filter, from, mergeWith, share, Subject, take } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { v4 as uuidV4 } from 'uuid';
 import Browser from 'webextension-polyfill';
@@ -40,6 +29,12 @@ type PermissionEvents = {
 class Permissions {
     #events = mitt<PermissionEvents>();
     #_permissionWindows: Map<string, number | 'sidepanel'> = new Map();
+    /**
+     * Answering closes the popup, so the closure arrives while the answer is still being stored:
+     * both paths read the permission before either writes it. Holding the id from the moment the
+     * answer arrives until it is stored is what stops the closure rejecting an approval.
+     */
+    #respondingPermissionIds = new Set<string>();
 
     public static getUiUrl(permissionID: string) {
         return `${PERMISSION_UI_URL}${encodeURIComponent(permissionID)}`;
@@ -114,6 +109,7 @@ class Permissions {
                             (async () => {
                                 if (permission) {
                                     await this.storePermission(permission);
+                                    this.#respondingPermissionIds.delete(permission.id);
                                     this.#events.emit('connectedAccountsChanged', {
                                         origin: permission.origin,
                                         accounts: permission.allowed ? permission.accounts : [],
@@ -156,13 +152,24 @@ class Permissions {
                     const highlightedWindowId = await this.highlightWindow(windowId);
                     if (highlightedWindowId) {
                         this.#_permissionWindows.set(existingPermission.id, highlightedWindowId);
-                        windowRemovedStream.subscribe(() => {
-                            this.handleWindowClosureAsRejection(
-                                existingPermission.id,
-                                requestMsgID,
-                                connection,
-                            );
-                        });
+                        // Only this popup's closure answers this request, and only once:
+                        // `windowRemovedStream` carries every window and never completes, so an
+                        // unfiltered subscription rejects the request when any other window closes
+                        // and keeps listening long after the request is gone.
+                        windowRemovedStream
+                            .pipe(
+                                filter(
+                                    (removedWindowId) => removedWindowId === highlightedWindowId,
+                                ),
+                                take(1),
+                            )
+                            .subscribe(() => {
+                                this.handleWindowClosureAsRejection(
+                                    existingPermission.id,
+                                    requestMsgID,
+                                    connection,
+                                );
+                            });
                         return null;
                     }
                 } catch (e) {
@@ -207,15 +214,13 @@ class Permissions {
         requestMsgID: string,
         connection: ContentScriptConnection,
     ): Promise<void> {
+        if (this.#respondingPermissionIds.has(permissionId)) {
+            return; // An answer is on its way through the pipeline; the closure is not the answer
+        }
+
         const permission = await this.getPermissionByID(permissionId);
-        const isHandling = await firstValueFrom(
-            this._permissionResponses.pipe(
-                map((response) => response.id === permissionId),
-                defaultIfEmpty(false),
-            ),
-        );
-        if (!permission || !this.isPendingPermissionRequest(permission) || isHandling) {
-            return; // Permission already handled, doesn't exist or is being handled
+        if (!permission || !this.isPendingPermissionRequest(permission)) {
+            return; // Permission already handled or doesn't exist
         }
 
         const updatedPermission: Permission = {
@@ -236,6 +241,7 @@ class Permissions {
     }
 
     public handlePermissionResponse(response: PermissionResponse) {
+        this.#respondingPermissionIds.add(response.id);
         this._permissionResponses.next(response);
     }
 

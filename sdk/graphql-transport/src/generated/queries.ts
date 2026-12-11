@@ -121,6 +121,9 @@ export type Scalars = {
   UInt53: { input: any; output: any; }
 };
 
+/** The type of account created by a claim. */
+export type AccountClaimKind = SmartAccountClaim;
+
 /**
  * The 32-byte address that is an account address (corresponding to a public
  * key).
@@ -160,35 +163,6 @@ export type Address = IOwner & {
    * Similar behavior to the `transactionBlocks` in Query but supporting the
    * additional `AddressTransactionBlockRelationship` filter, which
    * defaults to `SENT`.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
    */
   transactionBlocks: TransactionBlockConnection;
 };
@@ -285,7 +259,6 @@ export type AddressTransactionBlocksArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
   relation?: InputMaybe<AddressTransactionBlockRelationship>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type AddressConnection = {
@@ -335,8 +308,9 @@ export enum AddressTransactionBlockRelationship {
 }
 
 /**
- * Range of checkpoints that the RPC is guaranteed to produce a consistent
- * response for.
+ * Range of checkpoints that consistent object queries can be viewed at. A
+ * query paginated with a cursor is viewed at the checkpoint the cursor was
+ * issued at, so the cursor expires once that checkpoint leaves the range.
  */
 export type AvailableRange = {
   __typename?: 'AvailableRange';
@@ -583,36 +557,7 @@ export type Checkpoint = {
    * checkpoint will observe this timestamp.
    */
   timestamp: Scalars['DateTime']['output'];
-  /**
-   * Transactions in this checkpoint.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range consists of all transactions in this
-   * checkpoint.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** Transactions in this checkpoint. */
   transactionBlocks: TransactionBlockConnection;
   /**
    * This is an aggregation of signatures from a quorum of validators for the
@@ -632,7 +577,6 @@ export type CheckpointTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type CheckpointConnection = {
@@ -641,6 +585,14 @@ export type CheckpointConnection = {
   edges: Array<CheckpointEdge>;
   /** A list of nodes. */
   nodes: Array<Checkpoint>;
+  /**
+   * The oldest checkpoint this page can contain data from. Anything before
+   * it has been pruned and is not listed. Zero when nothing has been
+   * pruned, or when the historical fallback serves the whole history. Null
+   * when no bound applies to the page, such as a lookup by digest, or a
+   * page whose filters contradict each other.
+   */
+  oldestAvailableCheckpoint?: Maybe<Scalars['UInt53']['output']>;
   /** Information to aid in pagination. */
   pageInfo: PageInfo;
 };
@@ -661,6 +613,13 @@ export type CheckpointEdge = {
 export type CheckpointId = {
   digest?: InputMaybe<Scalars['String']['input']>;
   sequenceNumber?: InputMaybe<Scalars['UInt53']['input']>;
+};
+
+/** A transaction that claims the sender's address as an account object. */
+export type ClaimAccountTransaction = {
+  __typename?: 'ClaimAccountTransaction';
+  /** The type of account created by the claim. */
+  kind: AccountClaimKind;
 };
 
 /** Some 0x2::coin::Coin Move object. */
@@ -745,38 +704,7 @@ export type Coin = IMoveObject & IObject & IOwner & {
   owner?: Maybe<ObjectOwner>;
   /** The transaction block that created this version of the object. */
   previousTransactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The `0x3::staking_pool::StakedIota` objects owned by this object. */
   stakedIotas: StakedIotaConnection;
@@ -877,7 +805,6 @@ export type CoinReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -995,38 +922,7 @@ export type CoinMetadata = IMoveObject & IObject & IOwner & {
   owner?: Maybe<ObjectOwner>;
   /** The transaction block that created this version of the object. */
   previousTransactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The `0x3::staking_pool::StakedIota` objects owned by this object. */
   stakedIotas: StakedIotaConnection;
@@ -1131,7 +1027,6 @@ export type CoinMetadataReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -1431,36 +1326,7 @@ export type Epoch = {
   totalStakeRewards?: Maybe<Scalars['BigInt']['output']>;
   /** The total number of transaction blocks in this epoch. */
   totalTransactions?: Maybe<Scalars['UInt53']['output']>;
-  /**
-   * The epoch's corresponding transaction blocks.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range consists of all transactions in this
-   * epoch.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The epoch's corresponding transaction blocks. */
   transactionBlocks: TransactionBlockConnection;
   /**
    * Validator related properties, including the active validators.
@@ -1504,7 +1370,6 @@ export type EpochTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export type Event = {
@@ -1559,6 +1424,14 @@ export type EventConnection = {
   edges: Array<EventEdge>;
   /** A list of nodes. */
   nodes: Array<Event>;
+  /**
+   * The oldest checkpoint this page can contain data from. Anything before
+   * it has been pruned and is not listed. Zero when nothing has been
+   * pruned, or when the historical fallback serves the whole history. Null
+   * when no bound applies to the page, such as a lookup by digest, or a
+   * page whose filters contradict each other.
+   */
+  oldestAvailableCheckpoint?: Maybe<Scalars['UInt53']['output']>;
   /** Information to aid in pagination. */
   pageInfo: PageInfo;
 };
@@ -1894,7 +1767,6 @@ export type IObjectReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 /**
@@ -2530,38 +2402,7 @@ export type MoveObject = IMoveObject & IObject & IOwner & {
   owner?: Maybe<ObjectOwner>;
   /** The transaction block that created this version of the object. */
   previousTransactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The `0x3::staking_pool::StakedIota` objects owned by this object. */
   stakedIotas: StakedIotaConnection;
@@ -2702,7 +2543,6 @@ export type MoveObjectReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -2841,35 +2681,6 @@ export type MovePackage = IObject & IOwner & {
    * The transaction blocks that sent objects to this package.
    *
    * Note that objects that have been sent to a package become inaccessible.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
    */
   receivedTransactionBlocks: TransactionBlockConnection;
   /**
@@ -3035,7 +2846,6 @@ export type MovePackageReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -3349,38 +3159,7 @@ export type NameRegistration = IMoveObject & IOwner & {
   owner?: Maybe<ObjectOwner>;
   /** The transaction block that created this version of the object. */
   previousTransactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The `0x3::staking_pool::StakedIota` objects owned by this object. */
   stakedIotas: StakedIotaConnection;
@@ -3471,7 +3250,6 @@ export type NameRegistrationReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -3587,38 +3365,7 @@ export type Object = IObject & IOwner & {
   owner?: Maybe<ObjectOwner>;
   /** The transaction block that created this version of the object. */
   previousTransactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The `0x3::staking_pool::StakedIota` objects owned by this object. */
   stakedIotas: StakedIotaConnection;
@@ -3769,7 +3516,6 @@ export type ObjectReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -4303,8 +4049,11 @@ export type Query = {
   /** Look-up an Account by its IotaAddress. */
   address?: Maybe<Address>;
   /**
-   * Range of checkpoints that the RPC has data available for (for data
-   * that can be tied to a particular checkpoint).
+   * Range of checkpoints that consistent object queries (objects, coins,
+   * balances, dynamic fields and name registrations) can be viewed at. A
+   * query paginated with a cursor is viewed at the checkpoint the cursor
+   * was issued at, so the cursor expires once that checkpoint leaves the
+   * range.
    */
   availableRange: AvailableRange;
   /**
@@ -4442,48 +4191,16 @@ export type Query = {
   resolveIotaNamesAddress?: Maybe<Address>;
   /** Configuration for this RPC service */
   serviceConfig: ServiceConfig;
+  /**
+   * The live `SmartAccount` objects that can be controlled by the public key
+   * whose hash is given in `filter`. Pages are not a snapshot, every page
+   * serves the current live data.
+   */
+  smartAccounts: MoveObjectConnection;
   /** Fetch a transaction block by its transaction digest. */
   transactionBlock?: Maybe<TransactionBlock>;
-  /**
-   * The transaction blocks that exist in the network.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all checkpointed transactions
-   * known to GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters. Transactions that don't have a checkpoint yet
-   * are always omitted.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that exist in the network. */
   transactionBlocks: TransactionBlockConnection;
-  /**
-   * Fetch multiple transaction blocks by their digests.
-   * This includes all transactions, even if they are not checkpointed yet.
-   * @deprecated Use `transactionsByDigests` instead. Will be removed in v1.38.
-   */
-  transactionBlocksByDigests: Array<Maybe<TransactionBlock>>;
   /**
    * Fetch multiple transaction blocks by their digests.
    *
@@ -4630,6 +4347,15 @@ export type QueryResolveIotaNamesAddressArgs = {
 };
 
 
+export type QuerySmartAccountsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  before?: InputMaybe<Scalars['String']['input']>;
+  filter: SmartAccountFilter;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  last?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
 export type QueryTransactionBlockArgs = {
   digest: Scalars['String']['input'];
 };
@@ -4641,12 +4367,6 @@ export type QueryTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
-};
-
-
-export type QueryTransactionBlocksByDigestsArgs = {
-  digests: Array<Scalars['String']['input']>;
 };
 
 
@@ -4738,6 +4458,14 @@ export type ServiceConfig = {
    */
   maxDbQueryCost: Scalars['Int']['output'];
   /**
+   * The maximum number of introspection fields and list items in a GraphQL
+   * response.
+   *
+   * The service counts each field and each list item of `__schema` and
+   * `__type` as it resolves them, and fails the request above this limit.
+   */
+  maxIntrospectionOutputNodes: Scalars['Int']['output'];
+  /**
    * Maximum nesting allowed in struct fields when calculating the layout of
    * a single Move Type.
    */
@@ -4773,8 +4501,6 @@ export type ServiceConfig = {
    * `signatures` are not included in this limit.
    */
   maxQueryPayloadSize: Scalars['Int']['output'];
-  /** Maximum number of candidates to scan when gathering a page of results. */
-  maxScanLimit: Scalars['Int']['output'];
   /**
    * Maximum number of transaction ids that can be passed to a
    * `TransactionBlockFilter`.
@@ -4803,10 +4529,15 @@ export type ServiceConfig = {
    */
   maxTypeArgumentWidth: Scalars['Int']['output'];
   /**
-   * Maximum number of structs that need to be processed when calculating the
-   * layout of a single Move Type.
+   * Maximum number of datatypes processed and nodes in each type tag during
+   * resolution.
    */
   maxTypeNodes: Scalars['Int']['output'];
+  /**
+   * Maximum cumulative number of layout and type-tag nodes constructed or
+   * copied.
+   */
+  maxTypeResolutionWork: Scalars['Int']['output'];
   /**
    * Maximum time in milliseconds spent waiting for a response from fullnode
    * after issuing a transaction to execute. Note that the transaction
@@ -4905,6 +4636,30 @@ export type SharedObjectRead = {
   object?: Maybe<Object>;
   /** Version of the object being read. */
   version: Scalars['UInt53']['output'];
+};
+
+/** Parameters the claimed SmartAccount was created with. */
+export type SmartAccountClaim = {
+  __typename?: 'SmartAccountClaim';
+  /**
+   * Raw public key bytes of the claimed address, without the scheme flag
+   * prefix. For MultiSig this is a BCS-encoded multisig public key.
+   */
+  publicKeyRawBytes: Scalars['Base64']['output'];
+  /**
+   * The signature scheme flag byte of the public key (0=Ed25519,
+   * 1=Secp256k1, 2=Secp256r1, 3=MultiSig, 6=Passkey).
+   */
+  publicKeyScheme: Scalars['Int']['output'];
+};
+
+/** Selects the `SmartAccount`s by the public key attached to them. */
+export type SmartAccountFilter = {
+  /**
+   * The hash of the public key, Base58 encoded:
+   * blake2b256(scheme flag || raw public key bytes).
+   */
+  keyId: Scalars['String']['input'];
 };
 
 /**
@@ -5031,38 +4786,7 @@ export type StakedIota = IMoveObject & IObject & IOwner & {
   previousTransactionBlock?: Maybe<TransactionBlock>;
   /** The IOTA that was initially staked. */
   principal?: Maybe<Scalars['BigInt']['output']>;
-  /**
-   * The transaction blocks that sent objects to this object.
-   *
-   * `scanLimit` restricts the number of candidate transactions scanned when
-   * gathering a page of results. It is required for queries that apply two
-   * or more complex filters (on function, affected address, recipient, input
-   * object, changed object, or wrapped or deleted object), and can be at
-   * most `serviceConfig.maxScanLimit`. A `kind` filter cannot be
-   * combined with any of them.
-   *
-   * When the scan limit is reached the page will be returned even if it has
-   * fewer than `first` results when paginating forward (`last` when
-   * paginating backwards). If there are more transactions to scan,
-   * `pageInfo.hasNextPage` (or `pageInfo.hasPreviousPage`) will be set to
-   * `true`, and `PageInfo.endCursor` (or `PageInfo.startCursor`) will be set
-   * to the last transaction that was scanned as opposed to the last (or
-   * first) transaction in the page.
-   *
-   * Requesting the next (or previous) page after this cursor will resume the
-   * search, scanning the next `scanLimit` many transactions in the
-   * direction of pagination, and so on until all transactions in the
-   * scanning range have been visited.
-   *
-   * By default, the scanning range includes all transactions known to
-   * GraphQL, but it can be restricted by the `after` and `before`
-   * cursors, and the `beforeCheckpoint`, `afterCheckpoint` and
-   * `atCheckpoint` filters.
-   *
-   * DEPRECATION NOTICE: Support for the combination of two or more complex
-   * filters as discussed above will stop with the v1.38 release. `scanLimit`
-   * will thus become obsolete and will be removed as well.
-   */
+  /** The transaction blocks that sent objects to this object. */
   receivedTransactionBlocks: TransactionBlockConnection;
   /** The epoch at which this object was requested to join a stake pool. */
   requestedEpoch?: Maybe<Epoch>;
@@ -5167,7 +4891,6 @@ export type StakedIotaReceivedTransactionBlocksArgs = {
   filter?: InputMaybe<TransactionBlockFilter>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
-  scanLimit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -5408,6 +5131,14 @@ export type TransactionBlockConnection = {
   edges: Array<TransactionBlockEdge>;
   /** A list of nodes. */
   nodes: Array<TransactionBlock>;
+  /**
+   * The oldest checkpoint this page can contain data from. Anything before
+   * it has been pruned and is not listed. Zero when nothing has been
+   * pruned, or when the historical fallback serves the whole history. Null
+   * when no bound applies to the page, such as a lookup by digest, or a
+   * page whose filters contradict each other.
+   */
+  oldestAvailableCheckpoint?: Maybe<Scalars['UInt53']['output']>;
   /** Information to aid in pagination. */
   pageInfo: PageInfo;
 };
@@ -5525,7 +5256,15 @@ export type TransactionBlockEffectsUnchangedSharedObjectsArgs = {
   last?: InputMaybe<Scalars['Int']['input']>;
 };
 
-/** Represents optional available filters for transaction blocks. */
+/**
+ * Represents optional available filters for transaction blocks.
+ *
+ * The complex filters (`function`, `kind`, `recvAddress`, `affectedAddress`,
+ * `inputObject`, `changedObject` and `wrappedOrDeletedObject`) cannot be
+ * combined with each other: setting two or more of them is rejected with an
+ * error. `sentAddress`, `transactionIds` and the checkpoint bounds can be
+ * combined with each other and with any one of the complex filters.
+ */
 export type TransactionBlockFilter = {
   /**
    * Limit to transactions that affected the given address (the address is
@@ -5550,8 +5289,9 @@ export type TransactionBlockFilter = {
   /** Limit to transactions that accepted the given object as an input. */
   inputObject?: InputMaybe<Scalars['IotaAddress']['input']>;
   /**
-   * An input filter selecting for either system or programmable
-   * transactions.
+   * An input filter selecting transactions by kind: system transactions,
+   * programmable transactions, claims of an account, or one kind of system
+   * transaction.
    */
   kind?: InputMaybe<TransactionBlockKindInput>;
   /** Limit to transactions that sent an object to the given address. */
@@ -5565,13 +5305,19 @@ export type TransactionBlockFilter = {
 };
 
 /**
- * The kind of transaction block, either a programmable transaction or a system
+ * The kind of transaction block: a programmable transaction, a claim of the
+ * sender's address as an account object, or a system transaction.
+ */
+export type TransactionBlockKind = ClaimAccountTransaction | ConsensusCommitPrologueTransaction | EndOfEpochTransaction | GenesisTransaction | ProgrammableTransactionBlock | RandomnessStateUpdateTransaction | TransactionDenyRulesUpdateTransaction;
+
+/**
+ * An input filter selecting transactions by kind: system transactions,
+ * programmable transactions, claims of an account, or one kind of system
  * transaction.
  */
-export type TransactionBlockKind = ConsensusCommitPrologueTransaction | EndOfEpochTransaction | GenesisTransaction | ProgrammableTransactionBlock | RandomnessStateUpdateTransaction | TransactionDenyRulesUpdateTransaction;
-
-/** An input filter selecting for either system or programmable transactions. */
 export enum TransactionBlockKindInput {
+  /** A claim of the sender's address as an account object. */
+  ClaimAccount = 'CLAIM_ACCOUNT',
   /** The consensus commit prologue transaction block. */
   ConsensusCommitPrologueV1 = 'CONSENSUS_COMMIT_PROLOGUE_V1',
   /** The end of epoch transaction block. */
@@ -5643,7 +5389,17 @@ export type TransactionDenyRulesUpdateTransaction = {
   userTransactionDisabled: Scalars['Boolean']['output'];
 };
 
-export type TransactionInput = OwnedOrImmutable | Pure | Receiving | SharedInput;
+/**
+ * The transaction this transaction depends on: it executes after that
+ * transaction, and fails if that transaction failed. No command can use this input.
+ */
+export type TransactionDependencyInput = {
+  __typename?: 'TransactionDependencyInput';
+  /** Digest of the transaction depended on. */
+  digest: Scalars['String']['output'];
+};
+
+export type TransactionInput = OwnedOrImmutable | Pure | Receiving | SharedInput | TransactionDependencyInput;
 
 export type TransactionInputConnection = {
   __typename?: 'TransactionInputConnection';
@@ -5979,7 +5735,7 @@ export type GetCheckpointQueryVariables = Exact<{
 }>;
 
 
-export type GetCheckpointQuery = { __typename?: 'Query', checkpoint?: { __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } } | null };
+export type GetCheckpointQuery = { __typename?: 'Query', checkpoint?: { __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ClaimAccountTransaction' } | { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } } | null };
 
 export type GetCheckpointsQueryVariables = Exact<{
   first?: InputMaybe<Scalars['Int']['input']>;
@@ -5989,7 +5745,7 @@ export type GetCheckpointsQueryVariables = Exact<{
 }>;
 
 
-export type GetCheckpointsQuery = { __typename?: 'Query', checkpoints: { __typename?: 'CheckpointConnection', pageInfo: { __typename?: 'PageInfo', startCursor?: string | null, endCursor?: string | null, hasNextPage: boolean, hasPreviousPage: boolean }, nodes: Array<{ __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } }> } };
+export type GetCheckpointsQuery = { __typename?: 'Query', checkpoints: { __typename?: 'CheckpointConnection', pageInfo: { __typename?: 'PageInfo', startCursor?: string | null, endCursor?: string | null, hasNextPage: boolean, hasPreviousPage: boolean }, nodes: Array<{ __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ClaimAccountTransaction' } | { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } }> } };
 
 export type PaginateCheckpointTransactionBlocksQueryVariables = Exact<{
   id?: InputMaybe<CheckpointId>;
@@ -5999,7 +5755,7 @@ export type PaginateCheckpointTransactionBlocksQueryVariables = Exact<{
 
 export type PaginateCheckpointTransactionBlocksQuery = { __typename?: 'Query', checkpoint?: { __typename?: 'Checkpoint', transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> } } | null };
 
-export type Rpc_Checkpoint_FieldsFragment = { __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } };
+export type Rpc_Checkpoint_FieldsFragment = { __typename?: 'Checkpoint', digest: string, networkTotalTransactions?: any | null, previousCheckpointDigest?: string | null, sequenceNumber: any, timestamp: any, validatorSignatures: any, epoch?: { __typename?: 'Epoch', epochId: any } | null, rollingGasSummary?: { __typename?: 'GasCostSummary', computationCost?: any | null, computationCostBurned?: any | null, storageCost?: any | null, storageRebate?: any | null, nonRefundableStorageFee?: any | null } | null, transactionBlocks: { __typename?: 'TransactionBlockConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'TransactionBlock', digest?: string | null }> }, endOfEpoch: { __typename?: 'TransactionBlockConnection', nodes: Array<{ __typename?: 'TransactionBlock', kind?: { __typename: 'ClaimAccountTransaction' } | { __typename: 'ConsensusCommitPrologueTransaction' } | { __typename: 'EndOfEpochTransaction', transactions: { __typename?: 'EndOfEpochTransactionKindConnection', nodes: Array<{ __typename: 'ChangeEpochTransaction' } | { __typename: 'ChangeEpochTransactionV2', epoch?: { __typename?: 'Epoch', epochId: any, validatorSet?: { __typename?: 'ValidatorSet', activeValidators: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> }, committeeMembers: { __typename?: 'ValidatorConnection', pageInfo: { __typename?: 'PageInfo', hasNextPage: boolean, endCursor?: string | null }, nodes: Array<{ __typename?: 'Validator', votingPower?: number | null, credentials?: { __typename?: 'ValidatorCredentials', authorityPubKey?: any | null } | null }> } } | null, protocolConfigs: { __typename?: 'ProtocolConfigs', protocolVersion: any } } | null } | { __typename: 'TransactionDenyRulesCreateTransaction' }> } } | { __typename: 'GenesisTransaction' } | { __typename: 'ProgrammableTransactionBlock' } | { __typename: 'RandomnessStateUpdateTransaction' } | { __typename: 'TransactionDenyRulesUpdateTransaction' } | null }> } };
 
 export type DevInspectTransactionBlockQueryVariables = Exact<{
   txBytes: Scalars['String']['input'];
@@ -6393,13 +6149,6 @@ export type SubscribeTransactionsSubscriptionVariables = Exact<{
 
 
 export type SubscribeTransactionsSubscription = { __typename?: 'Subscription', transactions: { __typename: 'Lagged', count: number } | { __typename: 'TransactionBlock', effects?: { __typename?: 'TransactionBlockEffects', bcs: any } | null } };
-
-export type TransactionBlocksByDigestsQueryVariables = Exact<{
-  digests: Array<Scalars['String']['input']> | Scalars['String']['input'];
-}>;
-
-
-export type TransactionBlocksByDigestsQuery = { __typename?: 'Query', transactionBlocksByDigests: Array<{ __typename?: 'TransactionBlock', digest?: string | null } | null> };
 
 export type QueryTransactionBlocksQueryVariables = Exact<{
   first?: InputMaybe<Scalars['Int']['input']>;
@@ -9073,13 +8822,6 @@ export const SubscribeTransactionsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SubscribeTransactionsSubscription, SubscribeTransactionsSubscriptionVariables>;
-export const TransactionBlocksByDigestsDocument = new TypedDocumentString(`
-    query TransactionBlocksByDigests($digests: [String!]!) {
-  transactionBlocksByDigests(digests: $digests) {
-    digest
-  }
-}
-    `) as unknown as TypedDocumentString<TransactionBlocksByDigestsQuery, TransactionBlocksByDigestsQueryVariables>;
 export const QueryTransactionBlocksDocument = new TypedDocumentString(`
     query queryTransactionBlocks($first: Int, $last: Int, $before: String, $after: String, $showBalanceChanges: Boolean = false, $showEffects: Boolean = false, $showRawEffects: Boolean = false, $showEvents: Boolean = false, $showInput: Boolean = false, $showObjectChanges: Boolean = false, $showRawInput: Boolean = false, $filter: TransactionBlockFilter) {
   transactionBlocks(
