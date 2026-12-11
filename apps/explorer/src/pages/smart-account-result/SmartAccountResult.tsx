@@ -9,6 +9,9 @@ import {
     LoadingIndicator,
     Panel,
     Title,
+    Toggle,
+    ToggleLabelPosition,
+    ToggleSize,
 } from '@iota/apps-ui-kit';
 import {
     AddressAlias,
@@ -29,13 +32,16 @@ import {
     type SignatureFlag,
     smartAccountKeyId,
 } from '@iota/iota-sdk/cryptography';
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
     AddressBalanceHero,
     AddressPageContent,
+    AddressPageSectionPlacement,
     IotaNameAddressHeader,
     PageLayout,
     SmartAccountLifecycle,
+    SyntaxHighlighter,
 } from '~/components';
 import { AddressLink, ObjectLink, PageHeader } from '~/components/ui';
 import { onCopySuccess } from '~/lib/utils';
@@ -154,17 +160,21 @@ export function SmartAccountResultPage(): JSX.Element {
                         label: 'Lifecycle',
                         content: <SmartAccountLifecycle accountId={validAccountId ?? accountId} />,
                     },
-                    {
-                        id: SmartAccountSection.Object,
-                        label: 'Object',
-                        placement: 'after-activity',
-                        content: accountObjectData ? (
-                            <SmartAccountObjectPanel
-                                objectId={validAccountId ?? accountId}
-                                data={accountObjectData}
-                            />
-                        ) : null,
-                    },
+                    ...(accountObjectData
+                        ? [
+                              {
+                                  id: SmartAccountSection.Object,
+                                  label: 'Object',
+                                  placement: AddressPageSectionPlacement.AfterActivity,
+                                  content: (
+                                      <SmartAccountObjectPanel
+                                          objectId={validAccountId ?? accountId}
+                                          data={accountObjectData}
+                                      />
+                                  ),
+                              },
+                          ]
+                        : []),
                 ]}
             />
         );
@@ -224,6 +234,10 @@ export function SmartAccountResultPage(): JSX.Element {
     );
 }
 
+/**
+ * A smart account has no object page of its own: `/object/:id` redirects here. This section is
+ * therefore the whole of that page, raw JSON included, so the redirect hides nothing.
+ */
 function SmartAccountObjectPanel({
     objectId,
     data,
@@ -231,17 +245,35 @@ function SmartAccountObjectPanel({
     objectId: string;
     data: UseGetObjectOrPastObject;
 }): JSX.Element {
+    const [showRawJson, setShowRawJson] = useState(false);
+
     return (
         <Panel>
             <div className="py-sm">
                 <Title
                     title="Object"
                     tooltipText="The on-chain object backing this smart account, with its Move fields and dynamic fields."
+                    trailingElement={
+                        <Toggle
+                            name="smart-account-raw-json-toggle"
+                            label="Raw JSON"
+                            labelPosition={ToggleLabelPosition.Left}
+                            size={ToggleSize.Small}
+                            isToggled={showRawJson}
+                            onChange={setShowRawJson}
+                        />
+                    }
                 />
             </div>
             <div className="flex flex-col gap-2xl px-md--rs py-md md:py-sm">
-                <ObjectView data={data} />
-                <FieldsContent objectId={objectId} />
+                {showRawJson ? (
+                    <SyntaxHighlighter code={JSON.stringify(data, null, 2)} language="json" />
+                ) : (
+                    <>
+                        <ObjectView data={data} />
+                        <FieldsContent objectId={objectId} />
+                    </>
+                )}
             </div>
         </Panel>
     );

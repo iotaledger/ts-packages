@@ -11,6 +11,7 @@ import {
     isFrameworkStruct,
     isBuiltinAuthenticator,
     isSmartAccountAuthenticatorField,
+    isSmartAccountObject,
     AUTHENTICATOR_FIELD_NAME,
     PUBLIC_KEY_FIELD_NAME,
 } from '../smartAccount';
@@ -252,5 +253,30 @@ describe('isSmartAccountAuthenticatorField', () => {
                 ),
             ),
         ).toBe(false);
+    });
+});
+
+describe('isSmartAccountObject', () => {
+    function objectOfType(type: string | undefined): IotaObjectResponse {
+        return { data: { type } } as unknown as IotaObjectResponse;
+    }
+
+    // The node serves framework tags short-form, so the object page must accept both spellings;
+    // it decides the redirect to the account page from this alone.
+    it('accepts the framework type in either spelling', () => {
+        expect(isSmartAccountObject(objectOfType('0x2::smart_account::SmartAccount'))).toBe(true);
+        expect(
+            isSmartAccountObject(objectOfType(`${FRAMEWORK}::smart_account::SmartAccount`)),
+        ).toBe(true);
+    });
+
+    it('rejects another package, another type, and a missing one', () => {
+        expect(isSmartAccountObject(objectOfType('0xabc::smart_account::SmartAccount'))).toBe(
+            false,
+        );
+        expect(isSmartAccountObject(objectOfType('0x2::coin::Coin<0x2::iota::IOTA>'))).toBe(false);
+        expect(isSmartAccountObject(objectOfType(undefined))).toBe(false);
+        expect(isSmartAccountObject(null)).toBe(false);
+        expect(isSmartAccountObject(undefined)).toBe(false);
     });
 });

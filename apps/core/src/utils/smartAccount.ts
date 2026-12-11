@@ -126,6 +126,15 @@ export function isSmartAccountAuthenticatorField(data: IotaObjectResponse | unde
     }
 }
 
+/**
+ * Whether an object *is* a smart account, read from the object's own type. Every page that shows an
+ * object already fetches its type, so this answers the question without a request of its own; the
+ * authenticator field above is for an address, which may have no object to read.
+ */
+export function isSmartAccountObject(data: IotaObjectResponse | null | undefined): boolean {
+    return isFrameworkStruct(data?.data?.type, SMART_ACCOUNT_MODULE, SMART_ACCOUNT_STRUCT);
+}
+
 export function normalizeAccountId(accountId?: string | null): string | null {
     if (!accountId) return null;
 

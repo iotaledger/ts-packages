@@ -2,7 +2,13 @@
 // Modifications Copyright (c) 2024 IOTA Stiftung
 // SPDX-License-Identifier: Apache-2.0
 
-import { Feature, fetchObjectOrPastObject, useIotaNamesClient } from '@iota/core';
+import {
+    Feature,
+    fetchObjectOrPastObject,
+    isSmartAccountAuthenticatorField,
+    isSmartAccountObject,
+    useIotaNamesClient,
+} from '@iota/core';
 import { useIotaClient, useIotaClientQuery } from '@iota/dapp-kit';
 import { type IotaNamesClient, isValidIotaName } from '@iota/iota-names-sdk';
 import { type IotaClient, type LatestIotaSystemStateSummary } from '@iota/iota-sdk/client';
@@ -127,6 +133,10 @@ const getResultsForObject = async (client: IotaClient, query: string): Promise<R
     try {
         const result = await fetchObjectOrPastObject(client, query);
         if (!result?.data?.objectId) return null;
+
+        // A smart account is an object, but its object page redirects to the account page, which
+        // the address lookup already offers. Two rows that open the same page is one too many.
+        if (isSmartAccountObject(result)) return null;
 
         return [{ id: result.data.objectId, label: result.data.objectId, type: 'object' }];
     } catch {
@@ -256,7 +266,9 @@ const getResultsForAddress = async (
 
 async function isSmartAccount(client: IotaClient, address: string): Promise<boolean> {
     try {
-        return !!(await getAuthenticatorField(client, address));
+        return isSmartAccountAuthenticatorField(
+            (await getAuthenticatorField(client, address)) ?? undefined,
+        );
     } catch {
         return false;
     }
