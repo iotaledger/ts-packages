@@ -205,14 +205,6 @@ export const e2eLiveNetworkDryRunFlow = async (network_id: Network) => {
                 digest: '2F1DFbzvZH5Mb1E9VzuGzQfV7aJt3DvnDnf8w1QvhvAr',
             },
         ]);
-    } else if (network.id === Network.Devnet) {
-        tx.setGasPayment([
-            {
-                objectId: '0x7a8610b11e0bfe5231a7aca06e0ef0321ef0afa611195ab35ba6badf7a538921',
-                version: '42',
-                digest: 'GgP7Fdc2j7RPgwsuKppUzHeZeSVR7NE9hR8tiGWNtLrE',
-            },
-        ]);
     }
 
     return client.dryRunTransactionBlock({

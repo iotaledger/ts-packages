@@ -95,9 +95,9 @@ start_initial_network() {
 publish_iota_names() {
     echo "=== Phase 2: Publishing iota-names ==="
 
-    iota keytool import "$ADMIN_MNEMONIC" ed25519
+    ADMIN_ADDRESS=$(iota keytool import "$ADMIN_MNEMONIC" ed25519 | grep -o '0x[0-9a-f]\{64\}')
     iota client --yes new-env --alias localnet --rpc http://127.0.0.1:9000 --grpc http://127.0.0.1:50051
-    iota client switch --env localnet
+    iota client switch --env localnet --address "$ADMIN_ADDRESS"
     iota client faucet
     sleep 5
 

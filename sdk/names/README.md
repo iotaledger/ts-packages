@@ -41,7 +41,7 @@ import { getNetwork, Network } from '@iota/iota-sdk/client';
 import { IotaGraphQLClient } from '@iota/iota-sdk/graphql';
 
 // Initialize the SDK client
-const network = getNetwork(Network.Mainnet); // or Network.Testnet, Network.Devnet
+const network = getNetwork(Network.Mainnet); // or Network.Testnet
 const iotaNamesClient = new IotaNamesClient({
     graphQlClient: new IotaGraphQLClient({
         url: network.graphql!,
