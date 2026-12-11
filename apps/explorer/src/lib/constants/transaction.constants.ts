@@ -19,7 +19,8 @@ export const READABLE_TX_KIND_LABELS: Record<
 
 /** Shared so the lifecycle table and the transaction summary name a change the same way. */
 export const SMART_ACCOUNT_CHANGE_LABELS: Record<SmartAccountLifecycleChange['type'], string> = {
-    created: 'Claimed',
+    created: 'Created',
+    claimed: 'Claimed',
     keyAttached: 'Key Attached',
     keyDetached: 'Key Detached',
     keyRotated: 'Key Rotated',

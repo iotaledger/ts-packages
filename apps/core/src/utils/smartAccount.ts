@@ -16,6 +16,10 @@ const AUTHENTICATOR_KEY_STRUCT = 'AuthenticatorFunctionRefV1Key';
 const BUILTIN_AUTHENTICATOR_MODULE = 'builtin_authenticator_functions';
 const BUILTIN_AUTHENTICATOR_FUNCTION = 'builtin_authenticator_v1';
 const PUBLIC_KEY_KEY_STRUCT = 'PublicKeyFieldName';
+const SMART_ACCOUNT_MODULE = 'smart_account';
+const SMART_ACCOUNT_STRUCT = 'SmartAccount';
+const DYNAMIC_FIELD_MODULE = 'dynamic_field';
+const DYNAMIC_FIELD_STRUCT = 'Field';
 
 // Deliberately not exported: `@iota/iota-sdk/utils` exports IOTA_FRAMEWORK_ADDRESS as the short
 // '0x2', and two symbols of that name with different values would be a trap for callers.
@@ -79,6 +83,43 @@ export function isFrameworkStruct(
             normalizeIotaAddress(parsed.address) === FRAMEWORK_ADDRESS &&
             parsed.module === module &&
             parsed.name === name
+        );
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Every abstract account holds an `AuthenticatorFunctionRefV1Key` field, so the field's presence
+ * says only that the object is *an* abstract account. What makes it a smart account is the account
+ * type the reference is generic over, which the field object's own type carries:
+ * `0x2::dynamic_field::Field<AuthenticatorFunctionRefV1Key, AuthenticatorFunctionRefV1<T>>`.
+ * Reading it here costs nothing, since the field has already been fetched.
+ */
+export function isSmartAccountAuthenticatorField(data: IotaObjectResponse | undefined): boolean {
+    const content = data?.data?.content;
+    if (!content || content.dataType !== 'moveObject') return false;
+
+    try {
+        const field = parseStructTag(content.type);
+        if (
+            normalizeIotaAddress(field.address) !== FRAMEWORK_ADDRESS ||
+            field.module !== DYNAMIC_FIELD_MODULE ||
+            field.name !== DYNAMIC_FIELD_STRUCT
+        ) {
+            return false;
+        }
+
+        const reference = field.typeParams[1];
+        if (!reference || typeof reference === 'string') return false;
+
+        const account = reference.typeParams[0];
+        if (!account || typeof account === 'string') return false;
+
+        return (
+            normalizeIotaAddress(account.address) === FRAMEWORK_ADDRESS &&
+            account.module === SMART_ACCOUNT_MODULE &&
+            account.name === SMART_ACCOUNT_STRUCT
         );
     } catch {
         return false;

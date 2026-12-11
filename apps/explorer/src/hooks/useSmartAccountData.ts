@@ -7,6 +7,7 @@ import {
     type AuthenticatorReference,
     extractAuthenticatorRef,
     extractPublicKey,
+    isSmartAccountAuthenticatorField,
     normalizeAccountId,
 } from '@iota/core';
 import { type PublicKey } from '@iota/iota-sdk/cryptography';
@@ -47,8 +48,8 @@ function usePublicKeyField(accountId?: string | null) {
 }
 
 /**
- * The address page only needs to know whether to redirect, and it blocks its render on the answer,
- * so it reads the one field that decides it rather than the account's whole payload.
+ * The address and object pages only need to know whether to redirect, and they block their render
+ * on the answer, so they read the one field that decides it rather than the account's whole payload.
  */
 export function useIsSmartAccount(accountId?: string | null): {
     isSmartAccount: boolean;
@@ -56,7 +57,7 @@ export function useIsSmartAccount(accountId?: string | null): {
 } {
     const { data, isPending } = useAuthenticatorField(accountId);
 
-    return { isSmartAccount: !!data, isPending };
+    return { isSmartAccount: isSmartAccountAuthenticatorField(data ?? undefined), isPending };
 }
 
 export function useSmartAccountData(accountId?: string | null): UseSmartAccountDataResult {
@@ -65,7 +66,7 @@ export function useSmartAccountData(accountId?: string | null): UseSmartAccountD
     const publicKeyField = usePublicKeyField(accountId);
 
     return {
-        isSmartAccount: !!authenticatorField.data,
+        isSmartAccount: isSmartAccountAuthenticatorField(authenticatorField.data ?? undefined),
         authenticator: extractAuthenticatorRef(authenticatorField.data ?? undefined),
         publicKey: extractPublicKey(publicKeyField.data ?? undefined),
         isPending: authenticatorField.isPending || publicKeyField.isPending,

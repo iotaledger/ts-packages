@@ -277,6 +277,7 @@ function SmartAccountAuthenticatorPanel({
                 <KeyValueInfo
                     keyText="Source"
                     value={isBuiltin ? 'Built-in IOTA Authenticator' : 'External / Custom'}
+                    tooltipText="The built-in authenticator checks a signature against the public key attached to this account. A custom one is an authenticator function of another package, free to apply rules of its own."
                     fullwidth
                 />
             </div>
@@ -332,14 +333,14 @@ function SmartAccountPublicKeyPanel({
                     value={keyId}
                     copyText={keyId}
                     onCopySuccess={onCopySuccess}
-                    tooltipText="The hash the network indexes this key under. It is not the key's address."
+                    tooltipText="The hash the network indexes this key under: blake2b256 of the scheme flag and the raw key bytes, in Base58. It matches the key's address for Secp256k1, Secp256r1 and Passkey keys, and differs for Ed25519 and MultiSig ones."
                     isTruncated
                     fullwidth
                 />
                 <KeyValueInfo
                     keyText="Derived Address"
                     value={<AddressLink address={derivedAddress} />}
-                    tooltipText="The address this key derives on its own. After a key rotation it differs from the account's address, which never changes."
+                    tooltipText="The address this key derives on its own. It equals the account's address only when the account was claimed from this key and the key has not been rotated since. The account's address never changes."
                     isTruncated
                     fullwidth
                 />

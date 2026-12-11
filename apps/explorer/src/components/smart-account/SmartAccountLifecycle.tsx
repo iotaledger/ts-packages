@@ -62,8 +62,8 @@ export function SmartAccountLifecycle({ accountId }: SmartAccountLifecycleProps)
                             title="No lifecycle events found"
                             supportingText={
                                 pagination.hasNext
-                                    ? 'No claim, key or authenticator changes in this range of transactions. Use Next to scan older ones.'
-                                    : 'There are no claim, key or authenticator changes for this account.'
+                                    ? 'No creation, claim, key or authenticator changes in this range of transactions. Use Next to scan older ones.'
+                                    : 'There are no creation, claim, key or authenticator changes for this account.'
                             }
                             icon={<Info />}
                             type={InfoBoxType.Default}

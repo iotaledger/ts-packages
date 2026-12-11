@@ -8,7 +8,7 @@ import { DateDisplay } from '~/components';
 import { TransactionLink } from '~/components/ui';
 import { SMART_ACCOUNT_CHANGE_LABELS } from '~/lib/constants';
 import { SmartAccountChangeDetails } from '~/components/smart-account/SmartAccountChangeDetails';
-import { type SmartAccountLifecycleEntry } from '~/hooks/useSmartAccountLifecycle';
+import { isOriginChange, type SmartAccountLifecycleEntry } from '~/hooks/useSmartAccountLifecycle';
 
 export function generateSmartAccountLifecycleTableColumns(): ColumnDef<SmartAccountLifecycleEntry>[] {
     return [
@@ -20,10 +20,10 @@ export function generateSmartAccountLifecycleTableColumns(): ColumnDef<SmartAcco
                     <TableCellBase>
                         <div className="w-max whitespace-nowrap [&_*]:whitespace-nowrap">
                             <Badge
-                                // The claim is the account's origin, so it is the one row worth
-                                // picking out; colouring every row would just add noise.
+                                // Creating or claiming is the account's origin, so it is the one
+                                // row worth picking out; colouring every row would just add noise.
                                 type={
-                                    row.original.change.type === 'created'
+                                    isOriginChange(row.original.change)
                                         ? BadgeType.PrimarySoft
                                         : BadgeType.Neutral
                                 }

@@ -61,6 +61,7 @@ export function SmartAccountChangeDetails({
 }): JSX.Element {
     switch (change.type) {
         case 'created':
+        case 'claimed':
             return (
                 <span className="flex items-center gap-xxs whitespace-nowrap">
                     <AuthenticatorValue authenticator={change.authenticator} />

@@ -10,6 +10,7 @@ import {
     extractPublicKey,
     isFrameworkStruct,
     isBuiltinAuthenticator,
+    isSmartAccountAuthenticatorField,
     AUTHENTICATOR_FIELD_NAME,
     PUBLIC_KEY_FIELD_NAME,
 } from '../smartAccount';
@@ -176,5 +177,80 @@ describe('dynamic field names', () => {
         expect(PUBLIC_KEY_FIELD_NAME.type).toBe(
             `${'0x' + '0'.repeat(63)}2::builtin_authenticator_functions::PublicKeyFieldName`,
         );
+    });
+});
+
+describe('isSmartAccountAuthenticatorField', () => {
+    // The node serves this type verbatim; checked against devnet account
+    // 0x65a24a711bc8d81201067ec9e0f1ed712f01ed999ba682c44b8b7084fb724a1f.
+    const AUTHENTICATOR_REF = '0x2::authenticator_function::AuthenticatorFunctionRefV1';
+
+    function fieldOfType(type: string): IotaObjectResponse {
+        return {
+            data: { content: { dataType: 'moveObject', type } },
+        } as unknown as IotaObjectResponse;
+    }
+
+    function authenticatorFieldFor(accountType: string): IotaObjectResponse {
+        return fieldOfType(
+            `0x2::dynamic_field::Field<0x2::account::AuthenticatorFunctionRefV1Key, ${AUTHENTICATOR_REF}<${accountType}>>`,
+        );
+    }
+
+    it('accepts an authenticator field generic over SmartAccount', () => {
+        expect(
+            isSmartAccountAuthenticatorField(
+                authenticatorFieldFor('0x2::smart_account::SmartAccount'),
+            ),
+        ).toBe(true);
+    });
+
+    it('accepts the long-form framework address the node may serve', () => {
+        expect(
+            isSmartAccountAuthenticatorField(
+                authenticatorFieldFor(`${FRAMEWORK}::smart_account::SmartAccount`),
+            ),
+        ).toBe(true);
+    });
+
+    // Every abstract account carries this field, so its presence alone would make any of them look
+    // like a smart account and send the object page's redirect to an account page that is not one.
+    it('rejects the same field on another account type', () => {
+        expect(
+            isSmartAccountAuthenticatorField(authenticatorFieldFor('0xabc::custom::Account')),
+        ).toBe(false);
+    });
+
+    // A type whose module or name merely looks right, in someone else's package, is not the one.
+    it('rejects a SmartAccount lookalike from another package', () => {
+        expect(
+            isSmartAccountAuthenticatorField(
+                authenticatorFieldFor('0xabc::smart_account::SmartAccount'),
+            ),
+        ).toBe(false);
+    });
+
+    it('rejects a field that is not a dynamic field, and missing or unparseable input', () => {
+        expect(
+            isSmartAccountAuthenticatorField(fieldOfType('0x2::smart_account::SmartAccount')),
+        ).toBe(false);
+        expect(isSmartAccountAuthenticatorField(fieldOfType('not a type'))).toBe(false);
+        expect(isSmartAccountAuthenticatorField(undefined)).toBe(false);
+        expect(
+            isSmartAccountAuthenticatorField({
+                data: { content: { dataType: 'package' } },
+            } as unknown as IotaObjectResponse),
+        ).toBe(false);
+    });
+
+    // The reference is generic, so a Field whose value type has no type argument must not pass.
+    it('rejects an authenticator reference with no account type argument', () => {
+        expect(
+            isSmartAccountAuthenticatorField(
+                fieldOfType(
+                    `0x2::dynamic_field::Field<0x2::account::AuthenticatorFunctionRefV1Key, ${AUTHENTICATOR_REF}>`,
+                ),
+            ),
+        ).toBe(false);
     });
 });

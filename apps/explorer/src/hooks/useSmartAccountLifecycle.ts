@@ -23,8 +23,20 @@ export const LIFECYCLE_PAGE_SIZE = 10;
 const ACCOUNT_MODULE = 'account';
 const BUILTIN_MODULE = 'builtin_authenticator_functions';
 
+/**
+ * Both ways of getting a smart account emit the same `MutableAccountCreated` event: `build_v1`
+ * creates one at a fresh address, and a `ClaimAccount` transaction turns the sender's existing
+ * address into one. Only the transaction kind tells them apart, and the distinction is the first
+ * thing a reader wants, so the origin is two named changes rather than one with a flag.
+ */
+export type SmartAccountOrigin = 'created' | 'claimed';
+
 export type SmartAccountLifecycleChange =
-    | { type: 'created'; authenticator: AuthenticatorReference | null; key: PublicKey | null }
+    | {
+          type: SmartAccountOrigin;
+          authenticator: AuthenticatorReference | null;
+          key: PublicKey | null;
+      }
     | {
           type: 'authenticatorRotated';
           from: AuthenticatorReference | null;
@@ -53,13 +65,26 @@ export type SmartAccountLifecyclePage = {
     hasNextPage: boolean;
 };
 
-function toChange(event: IotaEvent): SmartAccountLifecycleChange | null {
+export function isOriginChange(
+    change: SmartAccountLifecycleChange,
+): change is Extract<SmartAccountLifecycleChange, { type: SmartAccountOrigin }> {
+    return change.type === 'created' || change.type === 'claimed';
+}
+
+function isClaimTransaction(transaction: IotaTransactionBlockResponse): boolean {
+    return transaction.transaction?.data.transaction.kind === 'ClaimAccount';
+}
+
+function toChange(
+    event: IotaEvent,
+    origin: SmartAccountOrigin,
+): SmartAccountLifecycleChange | null {
     const json = event.parsedJson as Record<string, unknown> | undefined;
     if (!json) return null;
 
     if (isFrameworkStruct(event.type, ACCOUNT_MODULE, 'MutableAccountCreated')) {
         return {
-            type: 'created',
+            type: origin,
             authenticator: parseAuthenticatorRef(json.authenticator),
             key: null,
         };
@@ -104,6 +129,7 @@ export function entryForTransaction(
     accountId: string,
 ): SmartAccountLifecycleEntry | null {
     const timestampMs = transaction.timestampMs ? Number(transaction.timestampMs) : null;
+    const origin: SmartAccountOrigin = isClaimTransaction(transaction) ? 'claimed' : 'created';
 
     const changes = (transaction.events ?? []).flatMap((event) => {
         const eventAccountId = (event.parsedJson as Record<string, unknown> | undefined)
@@ -116,7 +142,7 @@ export function entryForTransaction(
             return [];
         }
 
-        const change = toChange(event);
+        const change = toChange(event, origin);
         return change ? [change] : [];
     });
 
@@ -126,11 +152,11 @@ export function entryForTransaction(
         changes.find((change) => change.type === 'keyAttached' || change.type === 'keyDetached')
             ?.key ?? null;
 
-    const created = changes.find((change) => change.type === 'created');
+    const originChange = changes.find(isOriginChange);
     const authenticatorRotated = changes.find((change) => change.type === 'authenticatorRotated');
 
-    const change: SmartAccountLifecycleChange = created
-        ? { ...created, key: movedKey }
+    const change: SmartAccountLifecycleChange = originChange
+        ? { ...originChange, key: movedKey }
         : authenticatorRotated
           ? { ...authenticatorRotated, key: movedKey }
           : changes[0];
@@ -158,7 +184,8 @@ export function useSmartAccountLifecycle(accountId?: string | null) {
                 order: 'descending',
                 cursor: pageParam as string | null,
                 limit: LIFECYCLE_PAGE_SIZE,
-                options: { showEvents: true },
+                // The kind is what separates a claim from a creation: both emit the same event.
+                options: { showEvents: true, showInput: true },
             });
 
             const entries = response.data.flatMap(
@@ -167,7 +194,7 @@ export function useSmartAccountLifecycle(accountId?: string | null) {
 
             return {
                 entries,
-                hasCreationEntry: entries.some(({ change }) => change.type === 'created'),
+                hasCreationEntry: entries.some(({ change }) => isOriginChange(change)),
                 nextCursor: response.nextCursor ?? null,
                 hasNextPage: response.hasNextPage,
             };
@@ -185,8 +212,10 @@ export function useSmartAccountLifecycle(accountId?: string | null) {
 export function lifecycleChangeForTransaction(
     transaction: IotaTransactionBlockResponse,
 ): { accountId: string; change: SmartAccountLifecycleChange } | null {
+    const origin: SmartAccountOrigin = isClaimTransaction(transaction) ? 'claimed' : 'created';
+
     for (const event of transaction.events ?? []) {
-        if (!toChange(event)) continue;
+        if (!toChange(event, origin)) continue;
 
         const accountId = (event.parsedJson as Record<string, unknown> | undefined)?.account_id;
         if (typeof accountId !== 'string') continue;
