@@ -42,4 +42,4 @@ export * from './validation';
 export * from './migration';
 export * from './legacy';
 export * from './vesting';
-export * from './abstractAccount';
+export * from './smartAccount';

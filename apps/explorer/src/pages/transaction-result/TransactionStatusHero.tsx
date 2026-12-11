@@ -48,7 +48,13 @@ export function TransactionStatusHero({
                 {isSuccess ? 'Success' : 'Failed'}
             </span>
             {errorText && (
-                <InfoBox title={errorText} type={InfoBoxType.Error} style={InfoBoxStyle.Elevated} />
+                <div className="w-full max-w-5xl">
+                    <InfoBox
+                        title={errorText}
+                        type={InfoBoxType.Error}
+                        style={InfoBoxStyle.Elevated}
+                    />
+                </div>
             )}
             <TransactionActionSummary transaction={transaction} />
         </div>

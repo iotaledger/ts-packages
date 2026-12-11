@@ -23,7 +23,7 @@ type PageHeaderType =
     | 'Identity'
     | 'Notarization'
     | 'Audit Trail'
-    | 'Abstract Account';
+    | 'Smart Account';
 
 export interface PageHeaderProps {
     title: string | React.JSX.Element;

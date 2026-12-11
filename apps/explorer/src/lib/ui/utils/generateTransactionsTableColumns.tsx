@@ -14,7 +14,6 @@ import { TableCoinChanges, DateDisplay } from '~/components';
 import type {
     IotaTransactionBlockKind,
     IotaTransactionBlockResponse,
-    IotaTransactionKind,
     MoveCallIotaTransaction,
 } from '@iota/iota-sdk/client';
 
@@ -22,19 +21,7 @@ import { TableCellBase, TableCellText, Tooltip, ROW_LINK_PROPS } from '@iota/app
 import type { ColumnDef } from '@tanstack/react-table';
 import { AddressLink, ObjectLink, TransactionLink } from '../../../components/ui';
 import { CoinFormat, formatBalance, formatDigest, IOTA_DECIMALS } from '@iota/iota-sdk/utils';
-
-const READABLE_TX_KIND_LABELS: Record<
-    Exclude<IotaTransactionKind, 'ProgrammableTransaction'>,
-    string
-> = {
-    SystemTransaction: 'System',
-    ConsensusCommitPrologueV1: 'Consensus Commit',
-    EndOfEpochTransaction: 'Epoch Change',
-    Genesis: 'Genesis',
-    RandomnessStateUpdate: 'Randomness Update',
-    TransactionDenyRulesUpdate: 'Deny Rules Update',
-    ClaimAccount: 'Claim Account',
-};
+import { READABLE_TX_KIND_LABELS } from '~/lib/constants';
 
 export function getTransactionTypeLabel(
     txn: IotaTransactionBlockResponse,

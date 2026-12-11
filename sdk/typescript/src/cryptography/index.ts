@@ -35,3 +35,5 @@ export {
 } from './keypair.js';
 
 export { PublicKey } from './publickey.js';
+
+export { smartAccountKeyId, isAttachableToSmartAccount } from './smart-account.js';

@@ -5,8 +5,9 @@
 import {
     Feature,
     fetchObjectOrPastObject,
+    isSmartAccountAuthenticatorField,
+    isSmartAccountObject,
     useIotaNamesClient,
-    isAuthenticatorFunctionRefV1Key,
 } from '@iota/core';
 import { useIotaClient, useIotaClientQuery } from '@iota/dapp-kit';
 import { type IotaNamesClient, isValidIotaName } from '@iota/iota-names-sdk';
@@ -18,11 +19,13 @@ import {
     normalizeIotaObjectId,
     normalizeStructTag,
 } from '@iota/iota-sdk/utils';
+import { smartAccountKeyId } from '@iota/iota-sdk/cryptography';
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { type IdentityClientReadOnly } from '@iota/identity-wasm/web';
 import { useFeatureIsOn } from '@iota/apps-backend-client';
 import { type NotarizationClientReadOnly } from '@iota/notarization/web';
 import { tryDIDParse, tryEncodeDidToUrl } from '~/lib/utils/trust-framework/client';
+import { getAuthenticatorField, tryParseSearchablePublicKey } from '~/lib/utils';
 import { useAuditTrailClient, useIdentityClient, useNotarizationClient } from '~/contexts';
 import { type AuditTrailClientReadOnly } from '@iota/audit-trails/web';
 
@@ -131,6 +134,10 @@ const getResultsForObject = async (client: IotaClient, query: string): Promise<R
         const result = await fetchObjectOrPastObject(client, query);
         if (!result?.data?.objectId) return null;
 
+        // A smart account is an object, but its object page redirects to the account page, which
+        // the address lookup already offers. Two rows that open the same page is one too many.
+        if (isSmartAccountObject(result)) return null;
+
         return [{ id: result.data.objectId, label: result.data.objectId, type: 'object' }];
     } catch {
         return null;
@@ -212,16 +219,16 @@ const getResultsForAddress = async (
 
         if (!nameRecord || !nameRecord.targetAddress) return null;
 
-        const [addrHasActivity, abstractAccountCheck] = await Promise.all([
+        const [addrHasActivity, smartAccountCheck] = await Promise.all([
             addressHasActivity(client, nameRecord.targetAddress),
-            isAbstractAccount(client, nameRecord.targetAddress),
+            isSmartAccount(client, nameRecord.targetAddress),
         ]);
 
         return [
             {
                 id: nameRecord.targetAddress,
                 label: nameRecord.targetAddress,
-                type: abstractAccountCheck ? 'account' : addrHasActivity ? 'address' : 'object',
+                type: smartAccountCheck ? 'account' : addrHasActivity ? 'address' : 'object',
             },
         ];
     }
@@ -229,42 +236,67 @@ const getResultsForAddress = async (
     const normalized = normalizeIotaObjectId(query);
     if (!isValidIotaAddress(normalized) || isGenesisLibAddress(normalized)) return null;
 
-    const [fromOrTo, abstractAccountCheck] = await Promise.all([
+    const [fromOrTo, smartAccountCheck] = await Promise.all([
         client.queryTransactionBlocks({
             filter: { FromOrToAddress: { addr: normalized } },
             limit: 1,
         }),
-        isAbstractAccount(client, normalized),
+        isSmartAccount(client, normalized),
     ]);
 
     // Note: we need to query owned objects separately
     // because genesis addresses might not be involved in any transaction yet.
-    // AA accounts are shared objects so they won't appear in getOwnedObjects.
+    // Smart accounts are shared objects so they won't appear in getOwnedObjects.
     let ownedObjects = [];
-    if (!fromOrTo.data?.length && !abstractAccountCheck) {
+    if (!fromOrTo.data?.length && !smartAccountCheck) {
         const response = await client.getOwnedObjects({ owner: normalized, limit: 1 });
         ownedObjects = response.data;
     }
 
-    if (!fromOrTo.data?.length && !ownedObjects?.length && !abstractAccountCheck) return null;
+    if (!fromOrTo.data?.length && !ownedObjects?.length && !smartAccountCheck) return null;
 
     return [
         {
             id: normalized,
             label: normalized,
-            type: abstractAccountCheck ? 'account' : 'address',
+            type: smartAccountCheck ? 'account' : 'address',
         },
     ];
 };
 
-async function isAbstractAccount(client: IotaClient, address: string): Promise<boolean> {
+async function isSmartAccount(client: IotaClient, address: string): Promise<boolean> {
     try {
-        const { data } = await client.getDynamicFields({ parentId: address });
-        return data.some((field) => isAuthenticatorFunctionRefV1Key(field.name.type));
+        return isSmartAccountAuthenticatorField(
+            (await getAuthenticatorField(client, address)) ?? undefined,
+        );
     } catch {
         return false;
     }
 }
+
+const SMART_ACCOUNT_SEARCH_LIMIT = 10;
+
+// Finds the accounts a public key controls. After a key rotation the key no longer derives the
+// account's address, so this is the only way back from a key to its accounts.
+const getResultsForSmartAccountsByPublicKey = async (
+    client: IotaClient,
+    query: string,
+): Promise<Results | null> => {
+    const publicKey = tryParseSearchablePublicKey(query);
+    if (!publicKey) return null;
+
+    const { data } = await client.getSmartAccounts({
+        keyId: smartAccountKeyId(publicKey),
+        limit: SMART_ACCOUNT_SEARCH_LIMIT,
+    });
+    if (!data.length) return null;
+
+    return data.map((accountId) => ({
+        id: accountId,
+        label: accountId,
+        type: 'account',
+    }));
+};
 
 async function addressHasActivity(client: IotaClient, address: string): Promise<boolean> {
     const normalized = normalizeIotaObjectId(address);
@@ -344,6 +376,7 @@ export function useSearch(query: string): UseQueryResult<Results, Error> {
                     getResultsForObject(client, query),
                     getResultsForCoin(client, query),
                     getResultsForValidatorByPoolIdOrIotaAddress(systemStateSummary || null, query),
+                    getResultsForSmartAccountsByPublicKey(client, query),
                 ])
             ).filter(
                 (r) => r.status === 'fulfilled' && r.value,

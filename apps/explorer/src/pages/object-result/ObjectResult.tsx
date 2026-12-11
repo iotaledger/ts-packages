@@ -2,9 +2,14 @@
 // Modifications Copyright (c) 2024 IOTA Stiftung
 // SPDX-License-Identifier: Apache-2.0
 
-import { AddressAlias, useCopyToClipboard, useGetObjectOrPastObject } from '@iota/core';
+import {
+    AddressAlias,
+    isSmartAccountObject,
+    useCopyToClipboard,
+    useGetObjectOrPastObject,
+} from '@iota/core';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { ErrorBoundary, PageLayout, SyntaxHighlighter } from '~/components';
 import { PageHeader } from '~/components/ui';
 import { usePackageUpgradePolicy } from '~/hooks';
@@ -30,6 +35,7 @@ const PACKAGE_TYPE_NAME = 'Move Package';
 
 export function ObjectResult(): JSX.Element {
     const { id: objID } = useParams();
+    const { search } = useLocation();
     const { data, isPending, isError, isFetched } = useGetObjectOrPastObject(objID);
     const copyToClipboard = useCopyToClipboard();
     const [showRawJson, setShowRawJson] = useState(false);
@@ -52,6 +58,12 @@ export function ObjectResult(): JSX.Element {
     const isPackage = resp ? resp.objType === PACKAGE_TYPE_NAME : false;
     const txDigest = isPackage ? resp?.data.tx_digest : undefined;
     const { upgradePolicy } = usePackageUpgradePolicy(txDigest);
+
+    // A smart account is an object, but its page is the account page: everything this page would
+    // show, the account page shows in its Object section, next to what only an account has.
+    if (isSmartAccountObject(data)) {
+        return <Navigate to={`/account/${objID}${search}`} replace />;
+    }
 
     if (isPending) {
         return (

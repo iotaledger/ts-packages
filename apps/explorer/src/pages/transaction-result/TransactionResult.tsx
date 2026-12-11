@@ -13,6 +13,7 @@ import { type IotaTransactionBlockResponse } from '@iota/iota-sdk/client';
 import { useParams } from 'react-router-dom';
 import { PageLayout } from '~/components';
 import { PageHeader } from '~/components/ui';
+import { READABLE_TX_KIND_LABELS } from '~/lib/constants';
 import { TransactionView } from './TransactionView';
 import { InfoBox, InfoBoxType, InfoBoxStyle } from '@iota/apps-ui-kit';
 import { Warning } from '@iota/apps-ui-icons';
@@ -45,7 +46,11 @@ function TransactionResultPageHeader({
             loading={loading}
             type="Transaction"
             title={txnDigest}
-            subtitle={!isProgrammableTransaction ? txnKindName : undefined}
+            subtitle={
+                !isProgrammableTransaction && txnKindName
+                    ? READABLE_TX_KIND_LABELS[txnKindName]
+                    : undefined
+            }
             typeBadge={
                 txnAction && (
                     <div

@@ -31,10 +31,22 @@ import {
     formatAddress,
     normalizeIotaAddress,
 } from '@iota/iota-sdk/utils';
+import {
+    SIGNATURE_FLAG_TO_SCHEME,
+    type SignatureFlag,
+    type SignatureScheme,
+} from '@iota/iota-sdk/cryptography';
 import type { IotaTransactionBlockResponse } from '@iota/iota-sdk/client';
 import { type ReactNode, useMemo, useState } from 'react';
 import { LinkWithQuery, NameTag, ValidatorLink } from '~/components/ui';
 import { getCoinPagePath, getSendRecipients } from '~/lib/utils';
+import {
+    type SmartAccountLifecycleChange,
+    isOriginChange,
+    lifecycleChangeForTransaction,
+} from '~/hooks/useSmartAccountLifecycle';
+import { SMART_ACCOUNT_CHANGE_LABELS } from '~/lib/constants';
+import { SmartAccountChangeDetails } from '~/components/smart-account';
 
 const MAX_VISIBLE_LINES = 3;
 const SYSTEM_PACKAGE_ID = normalizeIotaAddress(IOTA_SYSTEM_ADDRESS);
@@ -61,12 +73,29 @@ type SummaryAction =
           functionName: string;
           coinChanges: CoinAmountChange[];
       }
-    | { type: 'genesis' };
+    | { type: 'genesis' }
+    | { type: 'claimAccount'; address: string; scheme: SignatureScheme | null }
+    | {
+          type: 'smartAccountLifecycle';
+          accountId: string;
+          change: SmartAccountLifecycleChange;
+      };
 
 function getSummaryActions(transaction: IotaTransactionBlockResponse): SummaryAction[] {
     const sender = transaction.transaction?.data.sender;
     const transactionKind = transaction.transaction?.data.transaction;
     if (transactionKind?.kind === 'Genesis') return [{ type: 'genesis' }];
+
+    if (transactionKind?.kind === 'ClaimAccount' && sender) {
+        const flag = transactionKind.account_kind.public_key_scheme;
+        return [
+            {
+                type: 'claimAccount',
+                address: sender,
+                scheme: SIGNATURE_FLAG_TO_SCHEME[flag as SignatureFlag] ?? null,
+            },
+        ];
+    }
 
     const actions: SummaryAction[] = [];
 
@@ -145,6 +174,14 @@ function getSummaryActions(transaction: IotaTransactionBlockResponse): SummaryAc
         for (const [recipient, count] of nftCountByRecipient) {
             actions.push({ type: 'sendNfts', count, recipient });
         }
+    }
+
+    // The move call fallback below skips framework packages, but a lifecycle transaction does its
+    // real work in one, leaving an incidental call to stand for the whole transaction.
+    const lifecycle = lifecycleChangeForTransaction(transaction);
+    if (lifecycle) {
+        actions.push({ type: 'smartAccountLifecycle', ...lifecycle });
+        return actions;
     }
 
     const moveCalls =
@@ -276,6 +313,21 @@ function ActionSummaryLine({ action }: { action: SummaryAction }): JSX.Element {
                     <NameTag id={action.recipient} copyable />
                 </SummaryLine>
             );
+        case 'smartAccountLifecycle':
+            // The lifecycle table sits on the account's own page, so its rows need no subject. A
+            // transaction page has no such context: name what the change was made to, and name it
+            // before the details, or the line opens with "Created Built-in".
+            return (
+                <SummaryLine>
+                    <span className="font-medium">
+                        {SMART_ACCOUNT_CHANGE_LABELS[action.change.type]}
+                    </span>
+                    {!isOriginChange(action.change) && <span>on</span>}
+                    <span>smart account</span>
+                    <NameTag id={action.accountId} copyable />
+                    <SmartAccountChangeDetails change={action.change} />
+                </SummaryLine>
+            );
         case 'moveCall':
             return (
                 <SummaryLine>
@@ -291,6 +343,15 @@ function ActionSummaryLine({ action }: { action: SummaryAction }): JSX.Element {
                             outgoing={amount < 0n}
                         />
                     ))}
+                </SummaryLine>
+            );
+        case 'claimAccount':
+            return (
+                <SummaryLine>
+                    <span>Claimed</span>
+                    <NameTag id={action.address} copyable />
+                    <span>as a smart account</span>
+                    {action.scheme && <span>with an {action.scheme} key</span>}
                 </SummaryLine>
             );
         case 'genesis':

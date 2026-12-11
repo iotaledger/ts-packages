@@ -14,3 +14,4 @@ export * from './generatePackageVersionsTableColumns';
 export * from './formatMoveType';
 export * from './generateCoinsTableColumns';
 export * from './generateCoinObjectsTableColumns';
+export * from './generateSmartAccountLifecycleTableColumns';
