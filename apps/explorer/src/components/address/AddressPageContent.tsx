@@ -24,6 +24,8 @@ enum AddressPageSection {
  */
 export interface AddressPageExtraSection extends PageSectionNavItem {
     content: ReactNode;
+    /** Where the section sits relative to Activity. Defaults to before it. */
+    placement?: 'before-activity' | 'after-activity';
 }
 
 interface AddressPageContentProps {
@@ -55,11 +57,19 @@ export function AddressPageContent({
         stakedBalance > 0n || timelockedStakedBalance > 0n || timelockedBalance > 0n;
     const showStakingSection = isLoadingStakingData || isStakingDataErrored || hasStakingData;
 
+    const sectionsBeforeActivity = extraSections.filter(
+        ({ placement }) => placement !== 'after-activity',
+    );
+    const sectionsAfterActivity = extraSections.filter(
+        ({ placement }) => placement === 'after-activity',
+    );
+
     const sections = [
         { id: AddressPageSection.Portfolio, label: 'Portfolio' },
         ...(showStakingSection ? [{ id: AddressPageSection.Staking, label: 'Staking' }] : []),
-        ...extraSections.map(({ id, label }) => ({ id, label })),
+        ...sectionsBeforeActivity.map(({ id, label }) => ({ id, label })),
         { id: AddressPageSection.Activity, label: 'Activity' },
+        ...sectionsAfterActivity.map(({ id, label }) => ({ id, label })),
     ];
 
     return (
@@ -90,7 +100,7 @@ export function AddressPageContent({
                             </Panel>
                         </PageSectionAnchor>
                     )}
-                    {extraSections.map(({ id, content }) => (
+                    {sectionsBeforeActivity.map(({ id, content }) => (
                         <PageSectionAnchor key={id} id={id}>
                             <div className="flex flex-col gap-lg">{content}</div>
                         </PageSectionAnchor>
@@ -108,6 +118,11 @@ export function AddressPageContent({
                             </div>
                         </Panel>
                     </PageSectionAnchor>
+                    {sectionsAfterActivity.map(({ id, content }) => (
+                        <PageSectionAnchor key={id} id={id}>
+                            <div className="flex flex-col gap-lg">{content}</div>
+                        </PageSectionAnchor>
+                    ))}
                 </div>
             </ErrorBoundary>
         </div>

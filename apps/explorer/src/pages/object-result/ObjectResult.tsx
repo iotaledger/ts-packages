@@ -4,10 +4,10 @@
 
 import { AddressAlias, useCopyToClipboard, useGetObjectOrPastObject } from '@iota/core';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { ErrorBoundary, PageLayout, SyntaxHighlighter } from '~/components';
 import { PageHeader } from '~/components/ui';
-import { usePackageUpgradePolicy } from '~/hooks';
+import { useIsSmartAccount, usePackageUpgradePolicy } from '~/hooks';
 import { getHistoryUnavailableMessage, INDEXER_RETENTION_DAYS } from '~/lib/constants';
 import { ObjectView } from '~/pages/object-result/views/ObjectView';
 import { translate, type DataType } from './ObjectResultType';
@@ -30,6 +30,8 @@ const PACKAGE_TYPE_NAME = 'Move Package';
 
 export function ObjectResult(): JSX.Element {
     const { id: objID } = useParams();
+    const { search } = useLocation();
+    const { isSmartAccount, isPending: isSmartAccountPending } = useIsSmartAccount(objID);
     const { data, isPending, isError, isFetched } = useGetObjectOrPastObject(objID);
     const copyToClipboard = useCopyToClipboard();
     const [showRawJson, setShowRawJson] = useState(false);
@@ -52,6 +54,10 @@ export function ObjectResult(): JSX.Element {
     const isPackage = resp ? resp.objType === PACKAGE_TYPE_NAME : false;
     const txDigest = isPackage ? resp?.data.tx_digest : undefined;
     const { upgradePolicy } = usePackageUpgradePolicy(txDigest);
+
+    if (!isSmartAccountPending && isSmartAccount) {
+        return <Navigate to={`/account/${objID}${search}`} replace />;
+    }
 
     if (isPending) {
         return (

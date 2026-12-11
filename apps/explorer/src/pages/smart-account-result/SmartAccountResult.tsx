@@ -20,6 +20,7 @@ import {
     isBuiltinAuthenticator,
     useCopyToClipboard,
     type AuthenticatorReference,
+    type UseGetObjectOrPastObject,
 } from '@iota/core';
 import { formatType, isValidIotaAddress } from '@iota/iota-sdk/utils';
 import {
@@ -41,10 +42,13 @@ import { onCopySuccess } from '~/lib/utils';
 import { useSmartAccountData } from '~/hooks';
 import { getHistoryUnavailableMessage } from '~/lib/constants';
 import { Warning } from '@iota/apps-ui-icons';
+import { ObjectView } from '~/pages/object-result/views/ObjectView';
+import { FieldsContent } from '~/pages/object-result/views/TokenView';
 
 enum SmartAccountSection {
     Authentication = 'authentication-section',
     Lifecycle = 'lifecycle-section',
+    Object = 'object-section',
 }
 
 export function SmartAccountResultPage(): JSX.Element {
@@ -150,6 +154,17 @@ export function SmartAccountResultPage(): JSX.Element {
                         label: 'Lifecycle',
                         content: <SmartAccountLifecycle accountId={validAccountId ?? accountId} />,
                     },
+                    {
+                        id: SmartAccountSection.Object,
+                        label: 'Object',
+                        placement: 'after-activity',
+                        content: accountObjectData ? (
+                            <SmartAccountObjectPanel
+                                objectId={validAccountId ?? accountId}
+                                data={accountObjectData}
+                            />
+                        ) : null,
+                    },
                 ]}
             />
         );
@@ -206,6 +221,29 @@ export function SmartAccountResultPage(): JSX.Element {
                 </div>
             }
         />
+    );
+}
+
+function SmartAccountObjectPanel({
+    objectId,
+    data,
+}: {
+    objectId: string;
+    data: UseGetObjectOrPastObject;
+}): JSX.Element {
+    return (
+        <Panel>
+            <div className="py-sm">
+                <Title
+                    title="Object"
+                    tooltipText="The on-chain object backing this smart account, with its Move fields and dynamic fields."
+                />
+            </div>
+            <div className="flex flex-col gap-2xl px-md--rs py-md md:py-sm">
+                <ObjectView data={data} />
+                <FieldsContent objectId={objectId} />
+            </div>
+        </Panel>
     );
 }
 
