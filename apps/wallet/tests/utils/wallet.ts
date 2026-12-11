@@ -34,10 +34,9 @@ export async function importWallet(page: Page, extensionUrl: string, mnemonic: s
         await page.getByText('12 words').click();
     }
     const wordInputs = page.locator('input[placeholder="Word"]');
-    const inputCount = await wordInputs.count();
 
-    for (let i = 0; i < inputCount; i++) {
-        await wordInputs.nth(i).fill(mnemonicArray[i]);
+    for (const [i, word] of mnemonicArray.entries()) {
+        await wordInputs.nth(i).fill(word);
     }
 
     await page.getByText('Add profile').click();
