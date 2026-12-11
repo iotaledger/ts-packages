@@ -25,6 +25,7 @@ const TRANSACTION_KIND_TO_GRAPHQL: Record<
     RandomnessStateUpdate: TransactionBlockKindInput.RandomnessStateUpdate,
     EndOfEpochTransaction: TransactionBlockKindInput.EndOfEpochTx,
     SystemTransaction: TransactionBlockKindInput.SystemTx,
+    ClaimAccount: TransactionBlockKindInput.ClaimAccount,
     TransactionDenyRulesUpdate: undefined,
 };
 

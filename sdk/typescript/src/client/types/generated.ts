@@ -451,6 +451,22 @@ export type InputObjectKind =
               mutable?: boolean;
           };
       };
+/** The type of account created by an `IotaClaimAccountTransaction`. */
+export type IotaAccountClaimKind =
+    /** Parameters the claimed `SmartAccount` was created with. */
+    {
+        /**
+         * Raw public key bytes of the claimed address, without the scheme flag prefix. For MultiSig this is a
+         * BCS-encoded multisig public key.
+         */
+        public_key_raw_bytes: string;
+        /**
+         * Signature scheme flag of the public key of the claimed address (0=Ed25519, 1=Secp256k1, 2=Secp256r1,
+         * 3=MultiSig, 6=Passkey).
+         */
+        public_key_scheme: number;
+        type: 'smartAccount';
+    };
 /** An argument to a transaction in a programmable transaction block */
 export type IotaArgument =
     | 'GasCoin'
@@ -495,6 +511,14 @@ export type IotaCallArg =
           type: 'pure';
           value: unknown;
           valueType?: string | null;
+      }
+    /**
+     * The transaction this transaction depends on: it executes after that transaction, and fails if that
+     * transaction failed. Not usable by a command.
+     */
+    | {
+          digest: string;
+          type: 'transactionDependency';
       };
 export interface IotaChangeEpoch {
     computation_charge: string;
@@ -994,8 +1018,8 @@ export type IotaTransaction =
       };
 export type IotaTransactionBlockBuilderMode = 'Commit' | 'DevInspect';
 /**
- * Represents the type of a transaction. All transactions except `ProgrammableTransaction` are
- * considered system transactions.
+ * Represents the type of a transaction. All transactions except `ProgrammableTransaction` and
+ * `ClaimAccount` are considered system transactions.
  */
 export type IotaTransactionKind =
     | 'ProgrammableTransaction'
@@ -1004,6 +1028,7 @@ export type IotaTransactionKind =
     | 'RandomnessStateUpdate'
     | 'EndOfEpochTransaction'
     | 'TransactionDenyRulesUpdate'
+    | 'ClaimAccount'
     | 'SystemTransaction';
 /**
  * This is the JSON-RPC type for the IOTA validator. It flattens all inner structures to top-level
@@ -1497,6 +1522,24 @@ export interface PaginatedObjectsResponse {
  * next item after `next_cursor` if `next_cursor` is `Some`, otherwise it will start from the first
  * item.
  */
+export interface PaginatedObjectIDs {
+    data: string[];
+    hasNextPage: boolean;
+    nextCursor?: string | null;
+    /**
+     * The oldest checkpoint this response can contain data from.
+     *
+     * Anything before it has been pruned and may be missing from the response.
+     *
+     * Absent for methods that do not return historical data, and for servers that do not report it.
+     */
+    oldestAvailableCheckpoint?: string | null;
+}
+/**
+ * `next_cursor` points to the last item in the page; Reading with `next_cursor` will start from the
+ * next item after `next_cursor` if `next_cursor` is `Some`, otherwise it will start from the first
+ * item.
+ */
 export interface PaginatedTransactionResponse {
     data: IotaTransactionBlockResponse[];
     hasNextPage: boolean;
@@ -1755,6 +1798,12 @@ export type IotaTransactionBlockKind =
     | {
           kind: 'EndOfEpochTransaction';
           transactions: IotaEndOfEpochTransactionKind[];
+      }
+    /** A transaction that claims an on-chain account object */
+    | {
+          /** The type of account created by the claim. */
+          account_kind: IotaAccountClaimKind;
+          kind: 'ClaimAccount';
       };
 export interface IotaTransactionBlockResponse {
     balanceChanges?: BalanceChange[] | null;
@@ -1766,6 +1815,10 @@ export interface IotaTransactionBlockResponse {
     confirmedLocalExecution?: boolean | null;
     digest: string;
     effects?: TransactionEffects | null;
+    /**
+     * Why a requested field could not be filled. In a batch read, an unknown digest carries its not-found
+     * error here.
+     */
     errors?: string[];
     events?: IotaEvent[] | null;
     objectChanges?: IotaObjectChange[] | null;
@@ -1801,56 +1854,6 @@ export interface IotaTransactionBlockResponseQuery {
     /** config which fields to include in the response, by default only digest is included */
     options?: IotaTransactionBlockResponseOptions | null;
 }
-export type TransactionFilter =
-    /** Query by checkpoint. */
-    | {
-          Checkpoint: string;
-      }
-    /** Query by move function. */
-    | {
-          MoveFunction: {
-              function?: string | null;
-              module?: string | null;
-              package: string;
-          };
-      }
-    /** Query by input object. */
-    | {
-          InputObject: string;
-      }
-    /** Query by changed object, including created, mutated and unwrapped objects. */
-    | {
-          ChangedObject: string;
-      }
-    /** Query by sender address. */
-    | {
-          FromAddress: string;
-      }
-    /** Query by recipient address. */
-    | {
-          ToAddress: string;
-      }
-    /** Query by sender and recipient address. */
-    | {
-          FromAndToAddress: {
-              from: string;
-              to: string;
-          };
-      }
-    /** Query txs that have a given address as sender or recipient. */
-    | {
-          FromOrToAddress: {
-              addr: string;
-          };
-      }
-    /** Query by transaction kind */
-    | {
-          TransactionKind: IotaTransactionKind;
-      }
-    /** Query transactions of any given kind in the input. */
-    | {
-          TransactionKindIn: IotaTransactionKind[];
-      };
 export type TransactionFilterV2 =
     /** Query by checkpoint. */
     | {

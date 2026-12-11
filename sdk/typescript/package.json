@@ -90,6 +90,10 @@
             "import": "./dist/esm/graphql/schemas/2025.2/index.js",
             "require": "./dist/cjs/graphql/schemas/2025.2/index.js"
         },
+        "./graphql/schemas/1.34.0": {
+            "import": "./dist/esm/graphql/schemas/1.34.0/index.js",
+            "require": "./dist/cjs/graphql/schemas/1.34.0/index.js"
+        },
         "./graphql/schemas/latest": {
             "import": "./dist/esm/graphql/schemas/latest/index.js",
             "require": "./dist/cjs/graphql/schemas/latest/index.js"
