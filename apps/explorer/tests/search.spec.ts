@@ -64,7 +64,9 @@ test('can search for checkpoint by sequence number', async ({ page }) => {
 });
 
 test('can search for epoch by sequence number', async ({ page }) => {
+    // Epoch 0 exists from genesis; later epochs only start once the localnet's
+    // epoch duration has passed, which the suite does not wait for.
     await page.goto('/');
-    await search(page, '1', 'epoch');
-    await expect(page).toHaveURL(/\/epoch\/\d+$/);
+    await search(page, '0', 'epoch');
+    await expect(page).toHaveURL('/epoch/0');
 });
