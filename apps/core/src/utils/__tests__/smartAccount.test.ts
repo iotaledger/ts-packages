@@ -231,7 +231,7 @@ describe('isSmartAccountAuthenticatorField', () => {
         ).toBe(false);
     });
 
-    it('rejects a field that is not a dynamic field, and missing or unparseable input', () => {
+    it('rejects a field that is not a dynamic field, and missing or unparsable input', () => {
         expect(
             isSmartAccountAuthenticatorField(fieldOfType('0x2::smart_account::SmartAccount')),
         ).toBe(false);
