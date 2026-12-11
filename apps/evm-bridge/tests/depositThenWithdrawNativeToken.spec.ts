@@ -24,6 +24,8 @@ interface TestContext {
 }
 
 test.describe.serial('Deposit then withdraw native tokens roundtrip', () => {
+    // TODO: re-enable once the temporary IOTA EVM incident is resolved.
+    test.skip(true, 'Temporarily skipped due to an ongoing IOTA EVM incident');
     test.setTimeout(THREE_MINUTES);
 
     let shared: TestContext;
