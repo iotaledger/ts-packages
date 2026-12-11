@@ -42,6 +42,7 @@ import { LinkWithQuery, NameTag, ValidatorLink } from '~/components/ui';
 import { getCoinPagePath, getSendRecipients } from '~/lib/utils';
 import {
     type SmartAccountLifecycleChange,
+    isOriginChange,
     lifecycleChangeForTransaction,
 } from '~/hooks/useSmartAccountLifecycle';
 import { SMART_ACCOUNT_CHANGE_LABELS } from '~/lib/constants';
@@ -313,14 +314,18 @@ function ActionSummaryLine({ action }: { action: SummaryAction }): JSX.Element {
                 </SummaryLine>
             );
         case 'smartAccountLifecycle':
+            // The lifecycle table sits on the account's own page, so its rows need no subject. A
+            // transaction page has no such context: name what the change was made to, and name it
+            // before the details, or the line opens with "Created Built-in".
             return (
                 <SummaryLine>
                     <span className="font-medium">
                         {SMART_ACCOUNT_CHANGE_LABELS[action.change.type]}
                     </span>
-                    <SmartAccountChangeDetails change={action.change} />
-                    <span>on</span>
+                    {!isOriginChange(action.change) && <span>on</span>}
+                    <span>smart account</span>
                     <NameTag id={action.accountId} copyable />
+                    <SmartAccountChangeDetails change={action.change} />
                 </SummaryLine>
             );
         case 'moveCall':
