@@ -107,7 +107,7 @@ describe('isFrameworkStruct', () => {
         ).toBe(true);
     });
 
-    it('rejects another package, another struct and unparseable input', () => {
+    it('rejects another package, another struct and unparsable input', () => {
         expect(isFrameworkStruct('0x3::account::Foo', 'account', 'Foo')).toBe(false);
         expect(isFrameworkStruct('0x2::account::SomethingElse', 'account', 'Foo')).toBe(false);
         expect(isFrameworkStruct('not a struct tag', 'account', 'Foo')).toBe(false);
