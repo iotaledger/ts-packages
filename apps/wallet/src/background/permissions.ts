@@ -5,8 +5,19 @@
 import { ALL_PERMISSION_TYPES, isValidPermissionTypes } from '_payloads/permissions';
 import type { Permission, PermissionResponse, PermissionType } from '_payloads/permissions';
 import mitt from 'mitt';
-import { catchError, concatMap, filter, from, mergeWith, share, Subject, take } from 'rxjs';
-import type { Observable } from 'rxjs';
+import {
+    catchError,
+    concatMap,
+    filter,
+    from,
+    mergeWith,
+    of,
+    share,
+    Subject,
+    take,
+    takeUntil,
+} from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { v4 as uuidV4 } from 'uuid';
 import Browser from 'webextension-polyfill';
 
@@ -146,6 +157,7 @@ class Permissions {
                                     const answered = (await this.storeAnswer(permission))
                                         ? permission
                                         : { ...permission, allowed: false, accounts: [] };
+                                    this.#_permissionWindows.delete(answered.id);
                                     this.#events.emit('connectedAccountsChanged', {
                                         origin: answered.origin,
                                         accounts: answered.allowed ? answered.accounts : [],
@@ -154,6 +166,13 @@ class Permissions {
                                 }
                                 return null;
                             })(),
+                        ).pipe(
+                            // Losing the write loses the answer. Reporting a rejection keeps the
+                            // dapp from waiting on a reply that the torn-down pipeline will never
+                            // send, and leaves the request on record for the user to answer again.
+                            catchError(() =>
+                                of(permission && { ...permission, allowed: false, accounts: [] }),
+                            ),
                         ),
                     ),
                 ),
@@ -184,9 +203,19 @@ class Permissions {
         if (hasPendingRequest && existingPermission) {
             // Before the awaits below: the user can answer while this is still re-focusing, and
             // the reply is not replayed to whoever subscribes afterwards.
-            this.replyWhenResolved(existingPermission.id, connection, requestMsgID);
+            const waitingForOpenRequest = this.replyWhenResolved(
+                existingPermission.id,
+                connection,
+                requestMsgID,
+            );
             const windowId = this.#_permissionWindows.get(existingPermission.id);
-            if (windowId && typeof windowId === 'number') {
+            if (windowId === 'sidepanel') {
+                // The panel is already showing this request. Re-assert it and wait, the way a
+                // popup is re-focused: starting the request over would reset what it displays.
+                await SidePanel.enableAndGoTo(Permissions.getUiUrl(existingPermission.id));
+                return null;
+            }
+            if (typeof windowId === 'number') {
                 const highlightedWindowId = await this.highlightWindow(windowId);
                 if (highlightedWindowId) {
                     this.#_permissionWindows.set(existingPermission.id, highlightedWindowId);
@@ -214,6 +243,9 @@ class Permissions {
             if (!(await this.hasPendingPermissionRequest(origin))) {
                 return null;
             }
+            // A fresh request follows and this call owns it, so the broadcast answers this
+            // caller. Left subscribed, the older request's answer would reach it as well.
+            waitingForOpenRequest.unsubscribe();
         }
 
         const pRequest = await this.createPermissionRequest(
@@ -222,12 +254,9 @@ class Permissions {
             connection.originFavIcon,
             requestMsgID,
             connection.pagelink,
-            existingPermission,
         );
 
-        if (!hasPendingRequest || !existingPermission) {
-            this.replyWhenResolved(pRequest.id, connection, requestMsgID);
-        }
+        this.replyWhenResolved(pRequest.id, connection, requestMsgID);
 
         if (SidePanel.isOpen()) {
             await SidePanel.enableAndGoTo(Permissions.getUiUrl(pRequest.id));
@@ -235,6 +264,9 @@ class Permissions {
             // In the other hand sidepanels are not windows and there is only ever one
             // So here we define an unique ID ('sidepanel') just for the sidepanel so that it integrates with the ID system
             this.#_permissionWindows.set(pRequest.id, 'sidepanel');
+            SidePanel.closed.pipe(take(1), takeUntil(connection.onDisconnect)).subscribe(() => {
+                this.handleWindowClosureAsRejection(pRequest.id, pRequest.requestMsgID);
+            });
             return null;
         }
 
@@ -262,11 +294,12 @@ class Permissions {
         permissionID: string,
         connection: ContentScriptConnection,
         requestMsgID: string,
-    ): void {
-        this.permissionReply
+    ): Subscription {
+        return this.permissionReply
             .pipe(
                 filter((reply): reply is Permission => reply?.id === permissionID),
                 take(1),
+                takeUntil(connection.onDisconnect),
             )
             .subscribe((reply) => {
                 if (reply.requestMsgID !== requestMsgID) {
@@ -402,39 +435,47 @@ class Permissions {
         favIcon: string | undefined,
         requestMsgID: string,
         pagelink?: string | undefined,
-        existingPermission?: Permission | null,
     ): Promise<Permission> {
-        let permissionToStore: Permission;
-        if (existingPermission) {
-            existingPermission.responseDate = null;
-            existingPermission.requestMsgID = requestMsgID;
-            if (existingPermission.allowed) {
-                permissionTypes.forEach((aPermission) => {
-                    if (!existingPermission.permissions.includes(aPermission)) {
-                        existingPermission.permissions.push(aPermission);
-                    }
-                });
+        let request: Permission | null = null;
+        // Built inside the queue, from the record as it is now: a disconnect may have landed
+        // since the caller read it, and reusing that stale copy would put it back.
+        await this.#updatePermissions((permissions) => {
+            const existing = permissions[origin];
+            if (existing) {
+                const wasPending = existing.responseDate === null;
+                if (existing.allowed) {
+                    permissionTypes.forEach((aPermission) => {
+                        if (!existing.permissions.includes(aPermission)) {
+                            existing.permissions.push(aPermission);
+                        }
+                    });
+                } else if (!wasPending) {
+                    existing.permissions = permissionTypes as PermissionType[];
+                }
+                // A prompt already on screen names what the user is about to approve. A request
+                // arriving behind it reuses this record and its id, so widening the list here
+                // would have the user approve permissions the prompt never showed them.
+                existing.allowed = null;
+                existing.responseDate = null;
+                existing.requestMsgID = requestMsgID;
+                request = existing;
             } else {
-                existingPermission.permissions = permissionTypes as PermissionType[];
+                request = {
+                    id: uuidV4(),
+                    accounts: [],
+                    allowed: null,
+                    createdDate: new Date().toISOString(),
+                    origin,
+                    favIcon,
+                    pagelink,
+                    permissions: permissionTypes as PermissionType[],
+                    responseDate: null,
+                    requestMsgID,
+                };
+                permissions[origin] = request;
             }
-            existingPermission.allowed = null;
-            permissionToStore = existingPermission;
-        } else {
-            permissionToStore = {
-                id: uuidV4(),
-                accounts: [],
-                allowed: null,
-                createdDate: new Date().toISOString(),
-                origin,
-                favIcon,
-                pagelink,
-                permissions: permissionTypes as PermissionType[],
-                responseDate: null,
-                requestMsgID,
-            };
-        }
-        await this.storePermission(permissionToStore);
-        return permissionToStore;
+        });
+        return request!;
     }
 
     /** Stores an answer, unless the request it answers is no longer the one on record. */
@@ -451,12 +492,6 @@ class Permissions {
             }
         });
         return stored;
-    }
-
-    private async storePermission(permission: Permission) {
-        await this.#updatePermissions((permissions) => {
-            permissions[permission.origin] = permission;
-        });
     }
 
     private async getPermissionByID(id: string) {

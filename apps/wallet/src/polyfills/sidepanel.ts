@@ -3,8 +3,17 @@
 
 // The webextension polyfill does not support (neither plans to) the chrome `sidePanel` API, so instead we do our little abstraction here
 
+import { Subject } from 'rxjs';
+import type { Observable } from 'rxjs';
+
 export class SidePanel {
     private static _isOpen: boolean = false;
+    private static _closed = new Subject<void>();
+
+    /** Emits when an open panel goes away, which is as close as the API gets to "dismissed". */
+    static get closed(): Observable<void> {
+        return SidePanel._closed.asObservable();
+    }
 
     static isSupported(): boolean {
         return 'chrome' in window;
@@ -15,7 +24,11 @@ export class SidePanel {
     }
 
     static _setOpen(open: boolean): void {
+        const wasOpen = this._isOpen;
         this._isOpen = open;
+        if (wasOpen && !open) {
+            this._closed.next();
+        }
     }
 
     static async isEnabled() {

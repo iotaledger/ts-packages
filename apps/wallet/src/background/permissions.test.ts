@@ -7,15 +7,23 @@ import type { Runtime } from 'webextension-polyfill';
 
 import { ContentScriptConnection } from './connections/contentScriptConnection';
 import Permissions from './permissions';
+import { SidePanel } from '_src/polyfills/sidepanel';
 
-const { storage, windowRemovedListeners, openWindows, windowCounter, duringWindowUpdate } =
-    vi.hoisted(() => ({
-        storage: new Map<string, unknown>(),
-        windowRemovedListeners: new Set<(windowId: number) => void>(),
-        openWindows: new Set<number>(),
-        windowCounter: { next: 0 },
-        duringWindowUpdate: { run: null as null | (() => Promise<void>) },
-    }));
+const {
+    storage,
+    windowRemovedListeners,
+    openWindows,
+    windowCounter,
+    duringWindowUpdate,
+    storageFailure,
+} = vi.hoisted(() => ({
+    storage: new Map<string, unknown>(),
+    windowRemovedListeners: new Set<(windowId: number) => void>(),
+    openWindows: new Set<number>(),
+    windowCounter: { next: 0 },
+    duringWindowUpdate: { run: null as null | (() => Promise<void>) },
+    storageFailure: { nextWriteFails: false },
+}));
 
 vi.mock('webextension-polyfill', () => ({
     default: {
@@ -32,6 +40,10 @@ vi.mock('webextension-polyfill', () => ({
                         ]),
                     ),
                 set: async (values: Record<string, unknown>) => {
+                    if (storageFailure.nextWriteFails) {
+                        storageFailure.nextWriteFails = false;
+                        throw new Error('storage unavailable');
+                    }
                     Object.entries(values).forEach(([key, value]) =>
                         storage.set(key, structuredClone(value)),
                     );
@@ -147,6 +159,9 @@ describe('Permissions', () => {
         openWindows.clear();
         windowCounter.next = 0;
         duringWindowUpdate.run = null;
+        storageFailure.nextWriteFails = false;
+        SidePanel._setOpen(false);
+        vi.restoreAllMocks();
         openConnections.length = 0;
         replyDelivery = Permissions.permissionReply.subscribe((permission) => {
             if (permission) {
@@ -408,6 +423,128 @@ describe('Permissions', () => {
         await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(3));
         const answeredIds = postMessage.mock.calls.map(([message]) => message.id).sort();
         expect(answeredIds).toEqual(['m1', 'm2', 'm3']);
+    });
+
+    // The side panel is the other place a request can be dismissed with no answer, and nothing
+    // closes it on the user's behalf. Dismissing it left the dapp waiting forever.
+    it('rejects a side panel request when the panel is dismissed', async () => {
+        const { connection, postMessage } = createConnection();
+        vi.spyOn(SidePanel, 'enableAndGoTo').mockResolvedValue(undefined);
+        SidePanel._setOpen(true);
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        expect(getStoredPermission().responseDate).toBeNull();
+
+        SidePanel._setOpen(false);
+
+        await vi.waitFor(() =>
+            expect(postMessage).toHaveBeenCalledWith({
+                id: REQUEST_MSG_ID,
+                payload: { error: true, code: -1, message: 'Permission rejected' },
+            }),
+        );
+        expect(getStoredPermission().allowed).toBe(false);
+    });
+
+    // Storing the answer can fail. Dropping it silently leaves the dapp waiting on a reply that
+    // the torn-down pipeline will never send.
+    it('answers the dapp when storing the answer fails', async () => {
+        const { connection, postMessage } = createConnection();
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        storageFailure.nextWriteFails = true;
+        Permissions.handlePermissionResponse({
+            type: 'permission-response',
+            id: getStoredPermission().id,
+            accounts: ['0x1'],
+            allowed: true,
+            responseDate: new Date().toISOString(),
+        });
+
+        await vi.waitFor(() => expect(postMessage).toHaveBeenCalledWith(rejectionPayload()));
+        expect(getStoredPermission().responseDate).toBeNull();
+    });
+
+    // Wallets upgrading from an earlier version already have records on disk. Nothing here
+    // changes their shape, and nothing may take a grant away from them.
+    it('keeps permissions granted by an earlier version working', async () => {
+        const { connection } = createConnection();
+        storage.set('permissions', {
+            [ORIGIN]: {
+                id: 'granted-by-an-earlier-version',
+                accounts: ['0xA', '0xB'],
+                allowed: true,
+                createdDate: '2024-01-01T00:00:00.000Z',
+                origin: ORIGIN,
+                favIcon: 'https://dapp.test/favicon.ico',
+                permissions: ['viewAccount'],
+                responseDate: '2024-01-01T00:00:10.000Z',
+                requestMsgID: 'a-message-id-from-before',
+            },
+        });
+
+        expect(await Permissions.hasPermissions(ORIGIN, ['viewAccount'])).toBe(true);
+        expect(await Permissions.hasPermissions(ORIGIN, ['viewAccount'], null, '0xA')).toBe(true);
+        expect(await Permissions.hasPermissions(ORIGIN, ['viewAccount'], null, '0xC')).toBe(false);
+
+        await Permissions.startRequestPermissions(
+            ['suggestTransactions'],
+            connection,
+            REQUEST_MSG_ID,
+        );
+
+        const reRequested = getStoredPermission();
+        expect(reRequested.id).toBe('granted-by-an-earlier-version');
+        expect(reRequested.permissions).toEqual(['viewAccount', 'suggestTransactions']);
+        expect(reRequested.accounts).toEqual(['0xA', '0xB']);
+    });
+
+    // The prompt on screen lists what the user is approving. A request arriving behind it reuses
+    // the same record and the same prompt url, so widening that list would approve what was never
+    // shown.
+    it('does not widen a request that the open prompt already shows', async () => {
+        const { connection } = createConnection();
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        vanishWindow();
+        await Permissions.startRequestPermissions(
+            ['viewAccount', 'suggestTransactions'],
+            connection,
+            SECOND_REQUEST_MSG_ID,
+        );
+
+        expect(getStoredPermission().permissions).toEqual(['viewAccount']);
+
+        Permissions.handlePermissionResponse({
+            type: 'permission-response',
+            id: getStoredPermission().id,
+            accounts: ['0x1'],
+            allowed: true,
+            responseDate: new Date().toISOString(),
+        });
+
+        await vi.waitFor(() => expect(getStoredPermission().allowed).toBe(true));
+        expect(await Permissions.hasPermissions(ORIGIN, ['suggestTransactions'])).toBe(false);
+        expect(await Permissions.hasPermissions(ORIGIN, ['viewAccount'])).toBe(true);
+    });
+
+    // The panel has no window id to re-focus, so every repeat call used to start the request over,
+    // resetting what the panel displays and subscribing again to the panel closing.
+    it('re-asserts the side panel instead of restarting the request', async () => {
+        const { connection } = createConnection();
+        const enableAndGoTo = vi.spyOn(SidePanel, 'enableAndGoTo').mockResolvedValue(undefined);
+        SidePanel._setOpen(true);
+
+        await Permissions.startRequestPermissions(['viewAccount'], connection, REQUEST_MSG_ID);
+        await Permissions.startRequestPermissions(
+            ['viewAccount', 'suggestTransactions'],
+            connection,
+            SECOND_REQUEST_MSG_ID,
+        );
+
+        expect(getStoredPermission().requestMsgID).toBe(REQUEST_MSG_ID);
+        expect(getStoredPermission().permissions).toEqual(['viewAccount']);
+        expect(enableAndGoTo).toHaveBeenCalledTimes(2);
     });
 
     // A permission record outlives the request that created it, so the closure of a popup that a
