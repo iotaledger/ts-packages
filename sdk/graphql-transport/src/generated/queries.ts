@@ -308,9 +308,14 @@ export enum AddressTransactionBlockRelationship {
 }
 
 /**
- * Range of checkpoints that consistent object queries can be viewed at. A
- * query paginated with a cursor is viewed at the checkpoint the cursor was
- * issued at, so the cursor expires once that checkpoint leaves the range.
+ * Range of checkpoints that object queries can be viewed at.
+ *
+ * For consistent view, a query paginated with a cursor is viewed at
+ * the checkpoint the cursor was issued at, so the cursor expires once that
+ * checkpoint leaves the range.
+ *
+ * For live views, the range resolves into the latest checkpoint with fully indexed data in
+ * the database.
  */
 export type AvailableRange = {
   __typename?: 'AvailableRange';
@@ -1927,6 +1932,39 @@ export type Lagged = {
   /** Number of missed payloads since the previous emitted one. */
   count: Scalars['Int']['output'];
 };
+
+/**
+ * View on the ledger that object queries read.
+ *
+ * This applies to objects, coins, balances, dynamic fields and name registrations.
+ *
+ * A `LIVE` view always reads the latest state of objects. In this case `max` represents the
+ * latest fully indexed checkpoint in the database. This implies that two consecutive pages
+ * of results might not reflect the same state of the ledger.
+ *
+ * A `CONSISTENT` view reads a pinned snapshot of objects at any checkpoint
+ * from `min` to `max`.
+ */
+export type LedgerView = {
+  __typename?: 'LedgerView';
+  /** Whether the view is live or consistent. */
+  kind: LedgerViewKind;
+  /**
+   * The latest fully indexed checkpoint in the database when the view is live,
+   * or the highest checkpoint of a consistent view.
+   */
+  max?: Maybe<Checkpoint>;
+  /** The lowest checkpoint of a consistent view, or `null` for a live view. */
+  min?: Maybe<Checkpoint>;
+};
+
+/** The kind of a view on the ledger. */
+export enum LedgerViewKind {
+  /** Consistent view at any checkpoint in a range. */
+  Consistent = 'CONSISTENT',
+  /** Rolling view over the latest state of objects. */
+  Live = 'LIVE'
+}
 
 /**
  * Information used by a package to link to a specific version of its
@@ -4049,11 +4087,15 @@ export type Query = {
   /** Look-up an Account by its IotaAddress. */
   address?: Maybe<Address>;
   /**
-   * Range of checkpoints that consistent object queries (objects, coins,
-   * balances, dynamic fields and name registrations) can be viewed at. A
-   * query paginated with a cursor is viewed at the checkpoint the cursor
-   * was issued at, so the cursor expires once that checkpoint leaves the
-   * range.
+   * Range of checkpoints that object queries (objects, coins, balances, dynamic fields and name
+   * registrations) can be viewed at.
+   *
+   * For consistent view, a query paginated with a cursor is viewed at the checkpoint the cursor
+   * was issued at, so the cursor expires once that checkpoint leaves the range.
+   *
+   * For live views, the range resolves into the latest checkpoint with fully indexed data in
+   * the database.
+   * @deprecated Use `ledgerView` instead. Will be removed in v1.50.
    */
   availableRange: AvailableRange;
   /**
@@ -4116,6 +4158,19 @@ export type Query = {
    * its original ID with the package at `address`.
    */
   latestPackage?: Maybe<MovePackage>;
+  /**
+   * View on the ledger that object queries read.
+   *
+   * This applies to objects, coins, balances, dynamic fields and name registrations.
+   *
+   * A `LIVE` view always reads the latest state of objects. In this case `max` represents the
+   * latest fully indexed checkpoint in the database. This implies that two consecutive pages
+   * of results might not reflect the same state of the ledger.
+   *
+   * A `CONSISTENT` view reads a pinned snapshot of objects at any checkpoint
+   * from `min` to `max`.
+   */
+  ledgerView: LedgerView;
   moveViewCall: MoveViewResult;
   /**
    * The object corresponding to the given address at the (optionally) given
