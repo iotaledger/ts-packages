@@ -19,6 +19,13 @@ const PERMISSIONS_STORAGE_KEY = 'permissions';
 const PERMISSION_UI_URL = `${Browser.runtime.getURL('ui.html')}#/dapp/connect/`;
 const PERMISSION_UI_URL_REGEX = new RegExp(`${PERMISSION_UI_URL}([0-9a-f-]+$)`, 'i');
 
+/** A popup closing answers the request it was opened for, and only that one. */
+type PermissionWindowClosure = {
+    type: 'permission-window-closure';
+    permissionID: string;
+    requestMsgID: string;
+};
+
 type PermissionEvents = {
     connectedAccountsChanged: {
         origin: string;
@@ -29,12 +36,27 @@ type PermissionEvents = {
 class Permissions {
     #events = mitt<PermissionEvents>();
     #_permissionWindows: Map<string, number | 'sidepanel'> = new Map();
+    #windowClosures = new Subject<PermissionWindowClosure>();
     /**
-     * Answering closes the popup, so the closure arrives while the answer is still being stored:
-     * both paths read the permission before either writes it. Holding the id from the moment the
-     * answer arrives until it is stored is what stops the closure rejecting an approval.
+     * Every write rewrites the whole permissions record, so two overlapping writers would each
+     * read the same snapshot and the later one would restore what the earlier had removed. That
+     * is how a dapp kept an account the user had deleted. Writes queue here instead.
      */
-    #respondingPermissionIds = new Set<string>();
+    #writes: Promise<unknown> = Promise.resolve();
+
+    /**
+     * Reads the permissions record, applies `change` to it and writes it back, with no other
+     * write interleaving. `change` must not await anything that writes, or it will deadlock.
+     */
+    async #updatePermissions(change: (permissions: Record<string, Permission>) => void) {
+        const write = this.#writes.then(async () => {
+            const permissions = await this.getPermissions();
+            change(permissions);
+            await Browser.storage.local.set({ [PERMISSIONS_STORAGE_KEY]: permissions });
+        });
+        this.#writes = write.catch(() => undefined);
+        return write;
+    }
 
     public static getUiUrl(permissionID: string) {
         return `${PERMISSION_UI_URL}${encodeURIComponent(permissionID)}`;
@@ -59,6 +81,7 @@ class Permissions {
     constructor() {
         this.permissionReply = this._permissionResponses.pipe(
             mergeWith(
+                this.#windowClosures,
                 Tabs.onRemoved.pipe(
                     filter((aTab) => {
                         return (
@@ -72,6 +95,7 @@ class Permissions {
                 from(
                     (async () => {
                         let permissionID: string | null;
+                        let closedRequestMsgID: string | null = null;
                         const response: Partial<Permission> = {
                             allowed: false,
                             accounts: [],
@@ -79,6 +103,9 @@ class Permissions {
                         };
                         if ('url' in data) {
                             permissionID = Permissions.getPermissionIDFromUrl(data.url || '');
+                        } else if (data.type === 'permission-window-closure') {
+                            permissionID = data.permissionID;
+                            closedRequestMsgID = data.requestMsgID;
                         } else {
                             permissionID = data.id;
                             response.allowed = data.allowed;
@@ -89,9 +116,14 @@ class Permissions {
                         if (permissionID) {
                             aPermissionRequest = await this.getPermissionByID(permissionID);
                         }
+                        // A permission id outlives the request that created it: a new request
+                        // for the same origin reuses the record. Only the request the popup was
+                        // opened for is answered by that popup closing.
                         if (
                             aPermissionRequest &&
-                            this.isPendingPermissionRequest(aPermissionRequest)
+                            this.isPendingPermissionRequest(aPermissionRequest) &&
+                            (closedRequestMsgID === null ||
+                                aPermissionRequest.requestMsgID === closedRequestMsgID)
                         ) {
                             const finalPermission: Permission = {
                                 ...aPermissionRequest,
@@ -108,13 +140,17 @@ class Permissions {
                         from(
                             (async () => {
                                 if (permission) {
-                                    await this.storePermission(permission);
-                                    this.#respondingPermissionIds.delete(permission.id);
+                                    // The request was read before this write. Disconnecting, or
+                                    // a newer request for the same origin, may have replaced it
+                                    // since; neither is something an older answer may overwrite.
+                                    const answered = (await this.storeAnswer(permission))
+                                        ? permission
+                                        : { ...permission, allowed: false, accounts: [] };
                                     this.#events.emit('connectedAccountsChanged', {
-                                        origin: permission.origin,
-                                        accounts: permission.allowed ? permission.accounts : [],
+                                        origin: answered.origin,
+                                        accounts: answered.allowed ? answered.accounts : [],
                                     });
-                                    return permission;
+                                    return answered;
                                 }
                                 return null;
                             })(),
@@ -146,35 +182,37 @@ class Permissions {
             existingPermission,
         );
         if (hasPendingRequest && existingPermission) {
+            // Before the awaits below: the user can answer while this is still re-focusing, and
+            // the reply is not replayed to whoever subscribes afterwards.
+            this.replyWhenResolved(existingPermission.id, connection, requestMsgID);
             const windowId = this.#_permissionWindows.get(existingPermission.id);
             if (windowId && typeof windowId === 'number') {
-                try {
-                    const highlightedWindowId = await this.highlightWindow(windowId);
-                    if (highlightedWindowId) {
-                        this.#_permissionWindows.set(existingPermission.id, highlightedWindowId);
-                        // Only this popup's closure answers this request, and only once:
-                        // `windowRemovedStream` carries every window and never completes, so an
-                        // unfiltered subscription rejects the request when any other window closes
-                        // and keeps listening long after the request is gone.
-                        windowRemovedStream
-                            .pipe(
-                                filter(
-                                    (removedWindowId) => removedWindowId === highlightedWindowId,
-                                ),
-                                take(1),
-                            )
-                            .subscribe(() => {
-                                this.handleWindowClosureAsRejection(
-                                    existingPermission.id,
-                                    requestMsgID,
-                                    connection,
-                                );
-                            });
-                        return null;
-                    }
-                } catch (e) {
-                    this.#_permissionWindows.delete(existingPermission.id);
+                const highlightedWindowId = await this.highlightWindow(windowId);
+                if (highlightedWindowId) {
+                    this.#_permissionWindows.set(existingPermission.id, highlightedWindowId);
+                    // Only this popup's closure answers this request, and only once:
+                    // `windowRemovedStream` carries every window and never completes, so an
+                    // unfiltered subscription rejects the request when any other window closes
+                    // and keeps listening long after the request is gone.
+                    windowRemovedStream
+                        .pipe(
+                            filter((removedWindowId) => removedWindowId === highlightedWindowId),
+                            take(1),
+                        )
+                        .subscribe(() => {
+                            this.handleWindowClosureAsRejection(
+                                existingPermission.id,
+                                existingPermission.requestMsgID,
+                            );
+                        });
+                    return null;
                 }
+            }
+            // Re-focusing failed, so a fresh popup follows. The user may have answered while it
+            // was being tried, and re-creating the request below would throw that answer away.
+            // The caller was told the moment it resolved, by the subscription above.
+            if (!(await this.hasPendingPermissionRequest(origin))) {
+                return null;
             }
         }
 
@@ -186,6 +224,10 @@ class Permissions {
             connection.pagelink,
             existingPermission,
         );
+
+        if (!hasPendingRequest || !existingPermission) {
+            this.replyWhenResolved(pRequest.id, connection, requestMsgID);
+        }
 
         if (SidePanel.isOpen()) {
             await SidePanel.enableAndGoTo(Permissions.getUiUrl(pRequest.id));
@@ -200,7 +242,7 @@ class Permissions {
         const windowClosedStream = await pWindow.show();
 
         windowClosedStream.subscribe(() => {
-            this.handleWindowClosureAsRejection(pRequest.id, requestMsgID, connection);
+            this.handleWindowClosureAsRejection(pRequest.id, pRequest.requestMsgID);
         });
 
         if (pWindow.id) {
@@ -209,39 +251,44 @@ class Permissions {
         return null;
     }
 
-    private async handleWindowClosureAsRejection(
-        permissionId: string,
-        requestMsgID: string,
+    /**
+     * A permission stores one request id, but several calls can be waiting on it: a second connect
+     * call for the same origin re-focuses the open popup and keeps waiting, and a re-focus that
+     * fails hands the stored id to the newer call. Whoever holds the stored id is answered by the
+     * reply the background broadcasts, so this answers the caller that does not, which would
+     * otherwise wait for a reply that never carries its id.
+     */
+    private replyWhenResolved(
+        permissionID: string,
         connection: ContentScriptConnection,
-    ): Promise<void> {
-        if (this.#respondingPermissionIds.has(permissionId)) {
-            return; // An answer is on its way through the pipeline; the closure is not the answer
-        }
+        requestMsgID: string,
+    ): void {
+        this.permissionReply
+            .pipe(
+                filter((reply): reply is Permission => reply?.id === permissionID),
+                take(1),
+            )
+            .subscribe((reply) => {
+                if (reply.requestMsgID !== requestMsgID) {
+                    connection.permissionReply(reply, requestMsgID);
+                }
+            });
+    }
 
-        const permission = await this.getPermissionByID(permissionId);
-        if (!permission || !this.isPendingPermissionRequest(permission)) {
-            return; // Permission already handled or doesn't exist
-        }
-
-        const updatedPermission: Permission = {
-            ...permission,
-            allowed: false,
-            accounts: [],
-            responseDate: new Date().toISOString(),
-        };
-
-        await this.storePermission(updatedPermission);
-
-        connection.permissionReply(updatedPermission, requestMsgID);
-
-        this.#events.emit('connectedAccountsChanged', {
-            origin: permission.origin,
-            accounts: [],
+    /**
+     * A closed popup answers the request the same way the user does, so it goes through the same
+     * queue rather than writing the permission itself. Two writers racing over one record was how
+     * a closure could overwrite the approval the user had just given.
+     */
+    private handleWindowClosureAsRejection(permissionID: string, requestMsgID: string): void {
+        this.#windowClosures.next({
+            type: 'permission-window-closure',
+            permissionID,
+            requestMsgID,
         });
     }
 
     public handlePermissionResponse(response: PermissionResponse) {
-        this.#respondingPermissionIds.add(response.id);
         this._permissionResponses.next(response);
     }
 
@@ -293,22 +340,24 @@ class Permissions {
     }
 
     public async delete(origin: string, specificAccounts: string[] = []) {
-        const allPermissions = await this.getPermissions();
-        const thePermission = allPermissions[origin];
-        if (thePermission) {
-            const remainingAccounts = specificAccounts.length
+        let remainingAccounts: string[] | null = null;
+        await this.#updatePermissions((permissions) => {
+            const thePermission = permissions[origin];
+            if (!thePermission) {
+                return;
+            }
+            remainingAccounts = specificAccounts.length
                 ? thePermission.accounts.filter(
                       (anAccount) => !specificAccounts.includes(anAccount),
                   )
                 : [];
             if (!remainingAccounts.length) {
-                delete allPermissions[origin];
+                delete permissions[origin];
             } else {
                 thePermission.accounts = remainingAccounts;
             }
-            await Browser.storage.local.set({
-                [PERMISSIONS_STORAGE_KEY]: allPermissions,
-            });
+        });
+        if (remainingAccounts !== null) {
             this.#events.emit('connectedAccountsChanged', {
                 origin,
                 accounts: remainingAccounts,
@@ -325,16 +374,22 @@ class Permissions {
             },
             {},
         );
-        Object.entries(allPermissions).forEach(async ([origin, { accounts, allowed }]) => {
-            if (allowed) {
-                const accountsToDisconnect = accounts.filter(
-                    (anAddress) => !availableAccountsIndex[anAddress],
-                );
-                if (accountsToDisconnect.length) {
-                    await this.delete(origin, accountsToDisconnect);
-                }
+        // Each delete rewrites the whole permissions record, so these run one at a time: started
+        // together they would all read the same snapshot and the last write would drop the rest,
+        // leaving a dapp connected to an account the user has removed.
+        for (const [origin, { accounts: grantedAccounts, allowed }] of Object.entries(
+            allPermissions,
+        )) {
+            if (!allowed) {
+                continue;
             }
-        });
+            const accountsToDisconnect = grantedAccounts.filter(
+                (anAddress) => !availableAccountsIndex[anAddress],
+            );
+            if (accountsToDisconnect.length) {
+                await this.delete(origin, accountsToDisconnect);
+            }
+        }
     }
 
     public on = this.#events.on;
@@ -382,11 +437,25 @@ class Permissions {
         return permissionToStore;
     }
 
+    /** Stores an answer, unless the request it answers is no longer the one on record. */
+    private async storeAnswer(answer: Permission): Promise<boolean> {
+        let stored = false;
+        await this.#updatePermissions((permissions) => {
+            const current = permissions[answer.origin];
+            stored =
+                current?.id === answer.id &&
+                current.requestMsgID === answer.requestMsgID &&
+                current.responseDate === null;
+            if (stored) {
+                permissions[answer.origin] = answer;
+            }
+        });
+        return stored;
+    }
+
     private async storePermission(permission: Permission) {
-        const permissions = await this.getPermissions();
-        permissions[permission.origin] = permission;
-        await Browser.storage.local.set({
-            [PERMISSIONS_STORAGE_KEY]: permissions,
+        await this.#updatePermissions((permissions) => {
+            permissions[permission.origin] = permission;
         });
     }
 
