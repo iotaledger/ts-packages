@@ -1,5 +1,15 @@
 # @iota/iota-names-sdk
 
+## 2.1.0
+### Minor Changes
+
+- 4d6a756: Remove the devnet package info. IOTA Names is not deployed on devnet.
+
+### Patch Changes
+
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+
 ## 2.0.1
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @iota/apps-ui-kit
 
+## 0.13.1
+### Patch Changes
+
+- 7124f74: Render `Tooltip` content in a `div` so it can hold block elements such as icons.
+  
+  Add an optional `open` prop to `Tooltip` so another element can show it.
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+- Updated dependencies [d936611]
+  - @iota/apps-ui-icons@0.7.7
+
 ## 0.13.0
 ### Minor Changes
 

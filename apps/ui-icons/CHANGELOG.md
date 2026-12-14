@@ -1,5 +1,11 @@
 # @iota/apps-ui-icons
 
+## 0.7.7
+### Patch Changes
+
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+
 ## 0.7.6
 ### Patch Changes
 

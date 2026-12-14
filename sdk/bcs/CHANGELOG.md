@@ -1,5 +1,11 @@
 # @iota/bcs
 
+## 1.6.1
+### Patch Changes
+
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+
 ## 1.6.0
 
 ### Minor Changes

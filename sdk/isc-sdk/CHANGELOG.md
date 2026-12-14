@@ -1,5 +1,27 @@
 # @iota/isc-sdk
 
+## 0.3.0
+### Minor Changes
+
+- ec4e35b: Upgrade zod to v4. Exported schemas (`AssetsResponseSchema`, `ChainDataSchema`, `CoinJSONSchema`) are now zod v4 types.
+
+### Patch Changes
+
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+- Updated dependencies [5e0b9a5]
+- Updated dependencies [cb67e7b]
+- Updated dependencies [609e6f1]
+- Updated dependencies [6ce32bb]
+- Updated dependencies [fdd8ade]
+- Updated dependencies [28fea01]
+- Updated dependencies [9c26129]
+- Updated dependencies [7acca7d]
+- Updated dependencies [d936611]
+  - @iota/iota-sdk@1.18.0
+  - @iota/bcs@1.6.1
+  - @iota/dapp-kit@0.11.2
+
 ## 0.2.11
 ### Patch Changes
 

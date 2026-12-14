@@ -1,5 +1,28 @@
 # @iota/graphql-transport
 
+## 0.20.0
+### Minor Changes
+
+- 609e6f1: Sync codegen with IOTA.
+- fdd8ade: Subscriptions are only served through GraphQL. `IotaHTTPTransport.subscribe` now fails with an error that points to `IotaClientGraphQLTransport`, and its `WebSocketConstructor` and `websocket` options are deprecated and ignored. `IotaClientGraphQLTransport` no longer falls back to JSON-RPC for `subscribeEvent` and `subscribeTransaction`; a filter that GraphQL cannot express is refused.
+
+### Patch Changes
+
+- 3effc69: `getProtocolConfig` reports the newer enum, variant, consensus schedule and execution worker limits with the same value types as the JSON-RPC client.
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+- Updated dependencies [5e0b9a5]
+- Updated dependencies [cb67e7b]
+- Updated dependencies [609e6f1]
+- Updated dependencies [6ce32bb]
+- Updated dependencies [fdd8ade]
+- Updated dependencies [28fea01]
+- Updated dependencies [9c26129]
+- Updated dependencies [7acca7d]
+- Updated dependencies [d936611]
+  - @iota/iota-sdk@1.18.0
+  - @iota/bcs@1.6.1
+
 ## 0.19.1
 ### Patch Changes
 
