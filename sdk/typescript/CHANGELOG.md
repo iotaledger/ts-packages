@@ -1,5 +1,26 @@
 # @iota/iota-sdk
 
+## 1.18.0
+### Minor Changes
+
+- 5e0b9a5: Add `CoinFormat.TruncatedDecimals` to `formatBalance`, which truncates balances to two decimals without compact suffixes.
+  
+  `showSign` now derives the sign from the numeric value, so negative values whose formatted output loses the minus sign still display as negative, while values that truncate to zero display as `+0`.
+- 609e6f1: Sync codegen with IOTA.
+- fdd8ade: Subscriptions are only served through GraphQL. `IotaHTTPTransport.subscribe` now fails with an error that points to `IotaClientGraphQLTransport`, and its `WebSocketConstructor` and `websocket` options are deprecated and ignored. `IotaClientGraphQLTransport` no longer falls back to JSON-RPC for `subscribeEvent` and `subscribeTransaction`; a filter that GraphQL cannot express is refused.
+- 9c26129: Add `IotaClient.getSmartAccounts()`, which lists the `SmartAccount` objects a public key is attached to, and `smartAccountKeyId()`, which computes the id the network indexes a key under. That id is not the key's address: the two coincide for Secp256k1, Secp256r1 and Passkey, and differ for Ed25519 and MultiSig.
+
+### Patch Changes
+
+- cb67e7b: Update `gql.tada` to 1.11.4, which supports TypeScript 7
+- 6ce32bb: Fetch more coin pages when resolving the gas payment, using at most 255 of the highest-balance coins.
+- 28fea01: Add optional `oldestAvailableCheckpoint` field to paginated JSON-RPC responses
+- 7acca7d: Forward `additionalArgs` in `devInspectTransactionBlock`, previously ignored, which caused `skipChecks`, `gasBudget`, `gasObjects` and `gasSponsor` to have no effect
+- d936611: Build with TypeScript 7, declare every package the published type declarations import, ship the
+  GraphQL schema introspection types, and update the create-dapp templates to TypeScript 7
+- Updated dependencies [d936611]
+  - @iota/bcs@1.6.1
+
 ## 1.17.0
 ### Minor Changes
 
