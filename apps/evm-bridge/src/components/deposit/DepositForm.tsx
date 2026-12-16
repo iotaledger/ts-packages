@@ -140,8 +140,8 @@ export function DepositForm({
         <form className="flex flex-col gap-y-md--rs" onSubmit={handleSubmit(onSubmit)}>
             {hasInsufficientFundsForWithdrawal && (
                 <InfoBox
-                    title="Insufficient funds"
-                    supportingText={`Your account doesn't have enough funds for a withdrawal. The minimum withdrawal amount is ${MINIMUM_WITHDRAW_AMOUNT} IOTA.`}
+                    title={`Minimum withdrawal is ${MINIMUM_WITHDRAW_AMOUNT} IOTA`}
+                    supportingText="Your account doesn't have enough IOTA for a withdrawal."
                     type={InfoBoxType.Error}
                     style={InfoBoxStyle.Elevated}
                     icon={<Warning />}

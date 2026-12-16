@@ -10,6 +10,7 @@ import { createBridgeFormSchema } from '../../lib/schema/bridgeForm.schema';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCoinsMetadata } from '../../hooks/useCoinsMetadata';
 import { BridgeFormInputName } from '../../lib/enums';
+import { MINIMUM_WITHDRAW_AMOUNT } from '../../lib/constants';
 import { IOTA_TYPE_ARG } from '@iota/iota-sdk/utils';
 import { useSortedCoins } from '../../hooks/useSortedCoins';
 
@@ -45,7 +46,7 @@ export function Bridge() {
                     <div className="flex flex-col gap-y-md--rs p-md--rs">
                         <InfoBox
                             title="Withdrawals require manual approval"
-                            supportingText="Withdrawals will be manually approved and will therefore be delayed."
+                            supportingText={`Withdrawals will be manually approved and will therefore be delayed. Only IOTA can be withdrawn, with a minimum of ${MINIMUM_WITHDRAW_AMOUNT} IOTA.`}
                             type={InfoBoxType.Warning}
                             style={InfoBoxStyle.Elevated}
                             icon={<Warning />}
