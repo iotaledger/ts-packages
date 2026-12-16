@@ -6,7 +6,7 @@ import { DirectionalArrowsSvg } from './components/svgs/DirectionalArrows';
 import { FaucetButton } from './components/FaucetButton';
 import { CookiePolicy } from './components/disclaimer/CookiePolicy';
 
-const TITLE = 'Seamlessly transfer funds between IOTA & IOTA EVM';
+const TITLE = 'Withdraw funds from IOTA EVM to IOTA';
 
 export default function App() {
     const isCookiePolicyPage =
