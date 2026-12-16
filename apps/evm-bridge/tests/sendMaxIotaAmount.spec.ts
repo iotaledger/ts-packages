@@ -7,7 +7,11 @@ import { THREE_MINUTES } from './utils/constants';
 import { clickMaxAmount, executeBridgeTransaction } from './helpers/ui';
 import { test } from './helpers/fixtures';
 
-test.describe('Send MAX Iota amount from L2', () => {
+// Skipped while the bridge is withdraw-only. The test wallet is funded by an L1 deposit
+// request, which the chain no longer credits on IOTA EVM, so the L2 balance stays at 0 and
+// the Max button never enables. The withdrawal itself is also manually approved now, so the
+// final L1 balance assertion could not pass either. Re-enable once an L2 funding path exists.
+test.describe.skip('Send MAX Iota amount from L2', () => {
     test.describe.configure({ timeout: THREE_MINUTES });
 
     test('should bridge successfully', async ({ browserWithL2Setup }) => {
