@@ -4,17 +4,10 @@
 /* oxlint-disable no-empty-pattern */
 import path from 'path';
 import { test as base, chromium, Page, type BrowserContext } from '@playwright/test';
-import { createPage, waitForExtension, waitForExtensions } from './browser';
-import {
-    connectL1Wallet,
-    connectL2Wallet,
-    setupBridgeWallets,
-    setupL1Wallet,
-    setupL2Wallet,
-    waitForL1WalletConnected,
-} from './wallet';
+import { createPage, waitForExtension } from './browser';
+import { connectL2Wallet, setupL2Wallet } from './wallet';
 import { getTestData, WalletState } from './shared-state';
-import { setReceiverAddress, toggleBridgeDirection } from './ui';
+import { setReceiverAddress } from './ui';
 import { TestWalletData } from '../utils/utils';
 
 const EXTENSION_L1_PATH = path.join(__dirname, '../../../wallet/dist');
@@ -114,90 +107,8 @@ export const baseTest = base.extend<{
 });
 
 export const test = baseTest.extend<{
-    browserWithBothExtensionsSetup: (
-        testId: keyof WalletState['tests'],
-    ) => Promise<BridgeSetupFixture>;
-    browserWithL1Setup: (testId: keyof WalletState['tests']) => Promise<BridgeSetupFixture>;
     browserWithL2Setup: (testId: keyof WalletState['tests']) => Promise<BridgeSetupFixture>;
 }>({
-    // Both L1 and L2 setup
-    browserWithBothExtensionsSetup: async ({ createContext }, use) => {
-        const setupFn = async (testId: keyof WalletState['tests']): Promise<BridgeSetupFixture> => {
-            console.log('Setting up browser for test:', testId);
-            const context = await createContext({
-                persistent: true,
-                name: `${testId}-context`,
-                extensions: 'both',
-            });
-
-            const { l1ExtensionUrl, l2ExtensionUrl } = await waitForExtensions(context);
-
-            const testData: TestWalletData = getTestData(testId);
-            if (!testData) throw new Error(`No test data found for ID: ${testId}`);
-            const { addressL1, addressL2, mnemonicL1, mnemonicL2 } = testData;
-
-            await setupBridgeWallets(
-                context,
-                l1ExtensionUrl,
-                l2ExtensionUrl,
-                mnemonicL1,
-                mnemonicL2,
-                testId,
-            );
-
-            const page = await createPage(context);
-            await page.bringToFront();
-
-            await connectL1Wallet(page, context);
-            await waitForL1WalletConnected(page, { timeout: 30000 }, testId);
-
-            await connectL2Wallet(page, context);
-
-            return {
-                browser: context,
-                page,
-                addressL1,
-                addressL2,
-            };
-        };
-
-        await use(setupFn);
-    },
-    // L1-only setup (IOTA Wallet)
-    browserWithL1Setup: async ({ createContext }, use) => {
-        const setupFn = async (testId: keyof WalletState['tests']): Promise<BridgeSetupFixture> => {
-            console.log('Setting up L1 browser for test:', testId);
-            const context = await createContext({
-                name: `${testId}-context`,
-                extensions: 'l1',
-            });
-
-            const extensionId = await waitForExtension(context);
-            const extensionUrl = `chrome-extension://${extensionId}/ui.html`;
-
-            const testData: TestWalletData = getTestData(testId);
-            if (!testData) throw new Error(`No test data found for ID: ${testId}`);
-            const { addressL1, mnemonicL1, addressL2 } = testData;
-
-            await setupL1Wallet(context, extensionUrl, mnemonicL1, testId);
-
-            const page = await createPage(context);
-            await page.bringToFront();
-
-            await connectL1Wallet(page, context);
-            await waitForL1WalletConnected(page, { timeout: 30000 }, testId);
-            await setReceiverAddress(page, addressL2);
-
-            return {
-                browser: context,
-                page,
-                addressL1,
-                addressL2,
-            };
-        };
-
-        await use(setupFn);
-    },
     // L2-only setup (MetaMask)
     browserWithL2Setup: async ({ createContext }, use) => {
         const setupFn = async (testId: keyof WalletState['tests']): Promise<BridgeSetupFixture> => {
@@ -221,7 +132,6 @@ export const test = baseTest.extend<{
             await page.waitForLoadState('networkidle');
 
             await connectL2Wallet(page, context);
-            await toggleBridgeDirection(page);
             await setReceiverAddress(page, addressL1);
 
             return {

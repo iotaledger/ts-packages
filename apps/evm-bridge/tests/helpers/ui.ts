@@ -17,23 +17,6 @@ export async function setReceiverAddress(page: Page, address: string): Promise<v
 }
 
 /**
- * Toggle bridge direction from L1→L2 to L2→L1
- */
-export async function toggleBridgeDirection(page: Page): Promise<void> {
-    const toggleButton = page.getByTestId('toggle-bridge-direction');
-    await expect(toggleButton).toBeVisible({ timeout: 5000 });
-    await toggleButton.click();
-}
-
-/**
- * Select a coin in the bridge UI
- */
-export async function selectCoin(page: Page, coinName: string): Promise<void> {
-    await page.getByTestId('coin-selector').click();
-    await page.getByText(coinName, { exact: true }).first().click();
-}
-
-/**
  * Set bridge amount
  */
 export async function setBridgeAmount(page: Page, amount: string | number): Promise<void> {
@@ -55,7 +38,6 @@ export async function clickMaxAmount(page: Page): Promise<void> {
 export async function executeBridgeTransaction(
     page: Page,
     browserContext: BrowserContext,
-    isL1: boolean,
 ): Promise<void> {
     await expect(page.getByText('Bridge Assets')).toBeEnabled();
     await page.waitForLoadState('networkidle');
@@ -66,8 +48,7 @@ export async function executeBridgeTransaction(
     const approvePage = await approvePagePromise;
     await approvePage.waitForLoadState();
 
-    const buttonName = isL1 ? 'Approve' : 'Confirm';
-    await approvePage.getByRole('button', { name: buttonName }).click();
+    await approvePage.getByRole('button', { name: 'Confirm' }).click();
 }
 
 export async function waitForToastMessage(

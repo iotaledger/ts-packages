@@ -1,27 +1,27 @@
 // Copyright (c) 2025 IOTA Stiftung
 // SPDX-License-Identifier: Apache-2.0
 
-import { DepositLayer1, DepositLayer2 } from '..';
-import { Header } from '@iota/apps-ui-kit';
+import { DepositLayer2 } from '..';
+import { Header, InfoBox, InfoBoxStyle, InfoBoxType } from '@iota/apps-ui-kit';
+import { Warning } from '@iota/apps-ui-icons';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useMemo } from 'react';
 import { createBridgeFormSchema } from '../../lib/schema/bridgeForm.schema';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useCoinsMetadata } from '../../hooks/useCoinsMetadata';
 import { BridgeFormInputName } from '../../lib/enums';
+import { MINIMUM_WITHDRAW_AMOUNT } from '../../lib/constants';
 import { IOTA_TYPE_ARG } from '@iota/iota-sdk/utils';
 import { useSortedCoins } from '../../hooks/useSortedCoins';
 
 export function Bridge() {
-    const { sortedCoinsL1, sortedCoinsL2 } = useSortedCoins();
+    const { sortedCoinsL2 } = useSortedCoins();
 
-    const { metadata: coinsMetadataL1 } = useCoinsMetadata(sortedCoinsL1);
     const { metadata: coinsMetadataL2 } = useCoinsMetadata(sortedCoinsL2);
 
     const formSchema = useMemo(
-        () =>
-            createBridgeFormSchema(sortedCoinsL1, sortedCoinsL2, coinsMetadataL1, coinsMetadataL2),
-        [sortedCoinsL1, sortedCoinsL2, coinsMetadataL1, coinsMetadataL2],
+        () => createBridgeFormSchema(sortedCoinsL2, coinsMetadataL2),
+        [sortedCoinsL2, coinsMetadataL2],
     );
 
     const formMethods = useForm({
@@ -29,11 +29,9 @@ export function Bridge() {
         // oxlint-disable-next-line @typescript-eslint/no-explicit-any
         resolver: zodResolver(formSchema as any),
         defaultValues: {
-            [BridgeFormInputName.IsFromLayer1]: true,
             [BridgeFormInputName.CoinType]: IOTA_TYPE_ARG,
         },
     });
-    const isFromLayer1 = formMethods.watch(BridgeFormInputName.IsFromLayer1);
 
     return (
         <FormProvider {...formMethods}>
@@ -45,9 +43,15 @@ export function Bridge() {
                         <Header title="Send" />
                     </div>
 
-                    <div className="p-md--rs">
-                        {!!isFromLayer1 && <DepositLayer1 />}
-                        {!isFromLayer1 && <DepositLayer2 />}
+                    <div className="flex flex-col gap-y-md--rs p-md--rs">
+                        <InfoBox
+                            title="Withdrawals require manual approval"
+                            supportingText={`Withdrawals will be manually approved and will therefore be delayed. Only IOTA can be withdrawn, with a minimum of ${MINIMUM_WITHDRAW_AMOUNT} IOTA.`}
+                            type={InfoBoxType.Warning}
+                            style={InfoBoxStyle.Elevated}
+                            icon={<Warning />}
+                        />
+                        <DepositLayer2 />
                     </div>
                 </div>
             </div>

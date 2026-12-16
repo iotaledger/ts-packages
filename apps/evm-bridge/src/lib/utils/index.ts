@@ -5,7 +5,6 @@ export * from './shortenHash';
 export * from './getGasSummary';
 export * from './depositL2Parameters';
 export * from './apps-backend';
-export * from './transaction';
 export * from './rainbowkitUtils';
 export * from './sentry';
 export * from './defaultRpcClient';

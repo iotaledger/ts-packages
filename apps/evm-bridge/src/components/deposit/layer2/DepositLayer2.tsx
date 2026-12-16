@@ -73,7 +73,9 @@ export function DepositLayer2() {
 
     useEffect(() => {
         if (isTransactionSuccess) {
-            toast.success('Withdraw transaction confirmed! Your funds have been transferred.');
+            toast.success(
+                'Withdraw transaction confirmed! Your funds will be transferred once the withdrawal is approved.',
+            );
             const balanceQueryKey = getBalanceQueryKey({
                 chainId,
                 address: layer2Account.address,

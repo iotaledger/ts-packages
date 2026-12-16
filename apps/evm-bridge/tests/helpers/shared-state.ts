@@ -11,12 +11,7 @@ export type WalletState = {
         mnemonicL1: string;
     };
     tests: {
-        sendMaxIotaAmountL1: TestWalletData;
         sendMaxIotaAmountL2: TestWalletData;
-        sendMaxNativeTokenAmountL1: TestWalletData;
-        sendMaxNativeTokenAmountL2: TestWalletData;
-        depositThenWithdrawIota: TestWalletData;
-        depositThenWithdrawNativeToken: TestWalletData;
     };
 };
 

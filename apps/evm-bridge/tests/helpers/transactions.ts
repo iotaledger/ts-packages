@@ -5,12 +5,11 @@ import { IotaClient, CoinStruct } from '@iota/iota-sdk/client';
 import { requestIotaFromFaucet } from '@iota/iota-sdk/faucet';
 import { Ed25519Keypair } from '@iota/iota-sdk/keypairs/ed25519';
 import { IOTA_TYPE_ARG, IOTA_DECIMALS, parseAmount } from '@iota/iota-sdk/utils';
-import { createDepositTransactionL1 } from '../../src/lib/utils/transaction/createDepositTransactionL1';
+import { createDepositTransactionL1 } from './createDepositTransactionL1';
 import { CONFIG } from '../config/config';
 import { TOOL_COIN_OBJECT_ID, TOOL_COIN_TYPE } from '../utils/constants';
 import { Transaction } from '@iota/iota-sdk/transactions';
 import { bcs } from '@iota/iota-sdk/bcs';
-import { Page } from '@playwright/test';
 import { waitForL1Coins } from '../utils/utils';
 
 export async function fundL1AddressWithNativeTokens(
@@ -131,61 +130,6 @@ export async function requestFundsFromFaucet(addressL1: string) {
 
     const client = new IotaClient({ url: L1.rpcUrl });
     await waitForL1Coins(client, addressL1);
-}
-
-export async function addL1FundsThroughBridgeUI(page: Page) {
-    const maxRetries = 3; // Maximum number of retry attempts
-    let attempt = 1;
-    let success = false;
-
-    while (attempt <= maxRetries && !success) {
-        try {
-            console.log(`🔄 Attempt ${attempt}/${maxRetries} to add funds through bridge UI`);
-
-            // Add funds to L1
-            await page.getByTestId('request-l1-funds-button').click();
-
-            // Wait for transaction completion - look for either success or error message
-            const successPromise = page
-                .getByText('Funds successfully sent.')
-                .waitFor({ timeout: 30000 })
-                .then(() => 'success')
-                .catch(() => 'timeout');
-
-            const errorPromise = page
-                .getByText('Something went wrong while requesting funds.')
-                .waitFor({ timeout: 30000 })
-                .then(() => 'error')
-                .catch(() => 'timeout');
-
-            // Wait for either message to appear
-            const result = await Promise.race([successPromise, errorPromise]);
-
-            if (result === 'success') {
-                console.log('✅ Bridge funding transaction successful: Funds sent from faucet!');
-                success = true;
-            } else if (result === 'error') {
-                console.log(
-                    `❌ Bridge funding transaction failed on attempt ${attempt}/${maxRetries}, retrying...`,
-                );
-                // Wait a bit before retrying
-                await page.waitForTimeout(3000);
-            } else {
-                console.log(
-                    '⏱️ Bridge funding transaction timed out on attempt ${attempt}/${maxRetries}, retrying...',
-                );
-                await page.waitForTimeout(3000);
-            }
-        } catch (error) {
-            console.error(`❌ Error during attempt ${attempt}:`, error);
-        }
-
-        attempt++;
-    }
-
-    if (!success) {
-        throw new Error(`Failed to add funds trough bridge UI after ${maxRetries} attempts`);
-    }
 }
 
 export async function sendIotaToAddress(

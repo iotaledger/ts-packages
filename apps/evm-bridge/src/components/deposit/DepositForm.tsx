@@ -5,8 +5,10 @@ import {
     Button,
     ButtonHtmlType,
     ButtonPill,
-    ButtonType,
     ButtonUnstyled,
+    InfoBox,
+    InfoBoxStyle,
+    InfoBoxType,
     Input,
     InputType,
     KeyValueInfo,
@@ -18,29 +20,36 @@ import { WalletConnectInput } from '..';
 import { DepositFormData } from '../../lib/schema/bridgeForm.schema';
 import { useAccount } from 'wagmi';
 import { BridgeFormInputName } from '../../lib/enums';
-import { MAX_DEPOSIT_INPUT_LENGTH, PLACEHOLDER_VALUE_DISPLAY } from '../../lib/constants';
-import { Loader, SwapAccount } from '@iota/apps-ui-icons';
-import { CoinSelector } from '../CoinSelector';
+import {
+    MAX_DEPOSIT_INPUT_LENGTH,
+    MINIMUM_WITHDRAW_AMOUNT,
+    PLACEHOLDER_VALUE_DISPLAY,
+} from '../../lib/constants';
+import { Loader, Warning } from '@iota/apps-ui-icons';
 import { IOTA_DECIMALS, IOTA_TYPE_ARG, parseAmount } from '@iota/iota-sdk/utils';
 import { useCoinMetadata } from '@iota/core';
 import { useAvailableBalance } from '../../hooks/useAvailableBalance';
+
+const FROM_LABEL = 'From IOTA EVM';
+const TO_LABEL = 'To IOTA';
+const MINIMUM_WITHDRAW_AMOUNT_NANOS = parseAmount(
+    MINIMUM_WITHDRAW_AMOUNT.toString(),
+    IOTA_DECIMALS,
+);
+
 interface DepositFormProps {
     deposit: () => void;
     isGasEstimationLoading: boolean;
     isTransactionLoading: boolean;
-    gasEstimation?: string | null;
     gasEstimationEVM?: string | null;
 }
 export function DepositForm({
     deposit,
-    gasEstimation,
     gasEstimationEVM,
     isTransactionLoading,
     isGasEstimationLoading,
 }: DepositFormProps) {
-    const layer1Account = useCurrentAccount();
     const layer2Account = useAccount();
-    const isLayer1WalletConnected = !!layer1Account?.address;
     const isLayer2WalletConnected = layer2Account.isConnected;
     const formMethods = useFormContext<DepositFormData>();
 
@@ -55,7 +64,7 @@ export function DepositForm({
     } = formMethods;
     const values = watch();
 
-    const { depositAmount, receivingAddress, isFromLayer1, coinType: selectedCoinType } = values;
+    const { depositAmount, receivingAddress, coinType: selectedCoinType } = values;
 
     const { data: coinMetadata } = useCoinMetadata(selectedCoinType);
 
@@ -64,10 +73,16 @@ export function DepositForm({
         formattedAvailableBalance,
         isLoading: isLoadingBalance,
         symbol,
-    } = useAvailableBalance(selectedCoinType, isFromLayer1);
+    } = useAvailableBalance(selectedCoinType);
 
     const isPayingAllBalance =
         parseAmount(depositAmount, coinMetadata?.decimals ?? IOTA_DECIMALS) === availableBalance;
+
+    const hasInsufficientFundsForWithdrawal =
+        isLayer2WalletConnected &&
+        !isLoadingBalance &&
+        selectedCoinType === IOTA_TYPE_ARG &&
+        availableBalance < MINIMUM_WITHDRAW_AMOUNT_NANOS;
 
     useEffect(() => {
         const isFormIncomplete = Object.values(getValues()).some(
@@ -93,9 +108,7 @@ export function DepositForm({
         // oxlint-disable-next-line react-hooks/exhaustive-deps
     }, [deposit, setValue]);
 
-    const fromAddress = isFromLayer1 ? layer1Account?.address : layer2Account?.address;
-
-    const FROM_LABEL = `From ${isFromLayer1 ? 'IOTA' : 'IOTA EVM'}`;
+    const fromAddress = layer2Account?.address;
 
     function handleMaxAmountClick() {
         if (!formattedAvailableBalance) {
@@ -106,15 +119,7 @@ export function DepositForm({
         });
     }
 
-    function handleToggleBridgeDirection() {
-        const updatedDirection = !isFromLayer1;
-        setValue(BridgeFormInputName.IsFromLayer1, updatedDirection);
-    }
-
-    const isMaxButtonDisabled =
-        (isFromLayer1 && !isLayer1WalletConnected) ||
-        (!isFromLayer1 && !isLayer2WalletConnected) ||
-        isPayingAllBalance === true;
+    const isMaxButtonDisabled = !isLayer2WalletConnected || isPayingAllBalance === true;
 
     const depositAmountErrorMessage =
         depositAmount !== '' ? errors[BridgeFormInputName.DepositAmount]?.message : undefined;
@@ -133,9 +138,15 @@ export function DepositForm({
 
     return (
         <form className="flex flex-col gap-y-md--rs" onSubmit={handleSubmit(onSubmit)}>
-            <div data-testid="coin-selector">
-                <CoinSelector />
-            </div>
+            {hasInsufficientFundsForWithdrawal && (
+                <InfoBox
+                    title={`Minimum withdrawal is ${MINIMUM_WITHDRAW_AMOUNT} IOTA`}
+                    supportingText="Your account doesn't have enough IOTA for a withdrawal."
+                    type={InfoBoxType.Error}
+                    style={InfoBoxStyle.Elevated}
+                    icon={<Warning />}
+                />
+            )}
             <Input
                 label="Amount"
                 type={InputType.NumericFormat}
@@ -170,17 +181,8 @@ export function DepositForm({
                         readOnly
                     />
                 ) : (
-                    <WalletConnectInput label={FROM_LABEL} isLayer1={isFromLayer1} />
+                    <WalletConnectInput label={FROM_LABEL} isLayer1={false} />
                 )}
-
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1]">
-                    <Button
-                        type={ButtonType.Primary}
-                        icon={<SwapAccount className="rotate-90 -scale-x-100" />}
-                        onClick={handleToggleBridgeDirection}
-                        testId="toggle-bridge-direction"
-                    />
-                </div>
 
                 <DestinationInput
                     type={InputType.Text}
@@ -191,14 +193,6 @@ export function DepositForm({
             </div>
 
             <div className="flex flex-col p-md">
-                {isFromLayer1 && (
-                    <KeyValueInfo
-                        fullwidth
-                        keyText="Est. IOTA Gas Fees"
-                        supportingLabel="IOTA"
-                        value={gasEstimation ?? PLACEHOLDER_VALUE_DISPLAY}
-                    />
-                )}
                 <KeyValueInfo
                     fullwidth
                     keyText="Est. IOTA EVM Gas fees"
@@ -211,8 +205,7 @@ export function DepositForm({
                 text="Bridge Assets"
                 htmlType={ButtonHtmlType.Submit}
                 disabled={
-                    (isFromLayer1 && !isLayer1WalletConnected) ||
-                    (!isFromLayer1 && !isLayer2WalletConnected) ||
+                    !isLayer2WalletConnected ||
                     !isValid ||
                     !!Object.values(values).some((value) => value === '') ||
                     isTransactionLoading ||
@@ -236,10 +229,9 @@ const DestinationInput = forwardRef<HTMLInputElement, InputProps>(function Desti
     ref,
 ) {
     const { setValue, watch } = useFormContext<DepositFormData>();
-    const { isFromLayer1, isDepositAddressManualInput: isManualInput } = watch();
+    const { isDepositAddressManualInput: isManualInput } = watch();
 
     const layer1Account = useCurrentAccount();
-    const layer2Account = useAccount();
 
     const toggleIsDepositAddressManualInput = useCallback(() => {
         const updatedManualInputMode = !isManualInput;
@@ -249,13 +241,9 @@ const DestinationInput = forwardRef<HTMLInputElement, InputProps>(function Desti
     }, [isManualInput, setValue]);
 
     const isLayer1WalletConnected = !!layer1Account?.address;
-    const isLayer2WalletConnected = layer2Account.isConnected;
-
-    const shouldRenderConnectedAddress =
-        (isFromLayer1 && isLayer2WalletConnected) || (!isFromLayer1 && isLayer1WalletConnected);
 
     useEffect(() => {
-        const destinationAddress = isFromLayer1 ? layer2Account?.address : layer1Account?.address;
+        const destinationAddress = layer1Account?.address;
 
         if (!isManualInput) {
             setValue(BridgeFormInputName.ReceivingAddress, destinationAddress ?? '', {
@@ -264,16 +252,14 @@ const DestinationInput = forwardRef<HTMLInputElement, InputProps>(function Desti
         } else {
             setValue(BridgeFormInputName.ReceivingAddress, '');
         }
-    }, [isManualInput, layer1Account, layer2Account, isFromLayer1, setValue]);
-
-    const TO_LABEL = `To ${isFromLayer1 ? 'IOTA EVM' : 'IOTA'}`;
+    }, [isManualInput, layer1Account, setValue]);
 
     return (
         <div className="relative">
-            {isManualInput || shouldRenderConnectedAddress ? (
+            {isManualInput || isLayer1WalletConnected ? (
                 <Input ref={ref} {...props} caption={TO_LABEL} readOnly={!isManualInput} />
             ) : (
-                <WalletConnectInput label={TO_LABEL} isDestination isLayer1={!isFromLayer1} />
+                <WalletConnectInput label={TO_LABEL} isDestination isLayer1 />
             )}
 
             <ButtonUnstyled
