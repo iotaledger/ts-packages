@@ -12,7 +12,6 @@ export type WalletState = {
     };
     tests: {
         sendMaxIotaAmountL2: TestWalletData;
-        sendMaxNativeTokenAmountL2: TestWalletData;
     };
 };
 

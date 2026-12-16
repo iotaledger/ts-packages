@@ -9,12 +9,7 @@ import {
 } from '../utils/utils';
 import { STATE_FILE, STATE_DIR } from './paths';
 import { requestFundsFromFaucet } from './transactions';
-import { MNEMONIC_TOOL_COIN } from '../utils/constants';
-import {
-    fundSendMaxIotaTestWallets,
-    fundSendMaxNativeTokenTestWallets,
-    getTotalFundingUsage,
-} from './test-funding';
+import { fundSendMaxIotaTestWallets, getTotalFundingUsage } from './test-funding';
 import { WalletState } from './shared-state';
 
 async function globalSetup() {
@@ -25,11 +20,7 @@ async function globalSetup() {
     const { address: globalAddressL1, keypair: globalKeypair } =
         deriveAddressFromMnemonic(globalMnemonicL1);
 
-    const { address: toolCoinAddress, keypair: toolCoinKeypair } =
-        deriveAddressFromMnemonic(MNEMONIC_TOOL_COIN);
-
     const sendMaxIotaWalletsL2 = generateTestWallets();
-    const sendMaxNativeTokensWalletsL2 = generateTestWallets();
 
     const state: WalletState = {
         global: {
@@ -38,7 +29,6 @@ async function globalSetup() {
         },
         tests: {
             sendMaxIotaAmountL2: sendMaxIotaWalletsL2,
-            sendMaxNativeTokenAmountL2: sendMaxNativeTokensWalletsL2,
         },
     };
 
@@ -57,14 +47,6 @@ async function globalSetup() {
         globalAddressL1,
         globalKeypair,
         sendMaxIotaWalletsL2.addressL2,
-    );
-
-    await fundSendMaxNativeTokenTestWallets(
-        globalAddressL1,
-        globalKeypair,
-        toolCoinAddress,
-        toolCoinKeypair,
-        sendMaxNativeTokensWalletsL2.addressL2,
     );
 }
 

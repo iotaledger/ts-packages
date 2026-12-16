@@ -17,14 +17,6 @@ export async function setReceiverAddress(page: Page, address: string): Promise<v
 }
 
 /**
- * Select a coin in the bridge UI
- */
-export async function selectCoin(page: Page, coinName: string): Promise<void> {
-    await page.getByTestId('coin-selector').click();
-    await page.getByText(coinName, { exact: true }).first().click();
-}
-
-/**
  * Set bridge amount
  */
 export async function setBridgeAmount(page: Page, amount: string | number): Promise<void> {
