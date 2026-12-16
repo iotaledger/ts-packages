@@ -26,7 +26,6 @@ import {
     PLACEHOLDER_VALUE_DISPLAY,
 } from '../../lib/constants';
 import { Loader, Warning } from '@iota/apps-ui-icons';
-import { CoinSelector } from '../CoinSelector';
 import { IOTA_DECIMALS, IOTA_TYPE_ARG, parseAmount } from '@iota/iota-sdk/utils';
 import { useCoinMetadata } from '@iota/core';
 import { useAvailableBalance } from '../../hooks/useAvailableBalance';
@@ -139,9 +138,6 @@ export function DepositForm({
 
     return (
         <form className="flex flex-col gap-y-md--rs" onSubmit={handleSubmit(onSubmit)}>
-            <div data-testid="coin-selector">
-                <CoinSelector />
-            </div>
             {hasInsufficientFundsForWithdrawal && (
                 <InfoBox
                     title="Insufficient funds"
