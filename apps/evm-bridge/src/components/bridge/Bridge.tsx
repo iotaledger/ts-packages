@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { DepositLayer2 } from '..';
-import { Header } from '@iota/apps-ui-kit';
+import { Header, InfoBox, InfoBoxStyle, InfoBoxType } from '@iota/apps-ui-kit';
+import { Warning } from '@iota/apps-ui-icons';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useMemo } from 'react';
 import { createBridgeFormSchema } from '../../lib/schema/bridgeForm.schema';
@@ -41,7 +42,14 @@ export function Bridge() {
                         <Header title="Send" />
                     </div>
 
-                    <div className="p-md--rs">
+                    <div className="flex flex-col gap-y-md--rs p-md--rs">
+                        <InfoBox
+                            title="Withdrawals require manual approval"
+                            supportingText="Withdrawals will be manually approved and will therefore be delayed."
+                            type={InfoBoxType.Warning}
+                            style={InfoBoxStyle.Elevated}
+                            icon={<Warning />}
+                        />
                         <DepositLayer2 />
                     </div>
                 </div>
