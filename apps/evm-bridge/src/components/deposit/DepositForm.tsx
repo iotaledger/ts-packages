@@ -6,6 +6,9 @@ import {
     ButtonHtmlType,
     ButtonPill,
     ButtonUnstyled,
+    InfoBox,
+    InfoBoxStyle,
+    InfoBoxType,
     Input,
     InputType,
     KeyValueInfo,
@@ -17,8 +20,12 @@ import { WalletConnectInput } from '..';
 import { DepositFormData } from '../../lib/schema/bridgeForm.schema';
 import { useAccount } from 'wagmi';
 import { BridgeFormInputName } from '../../lib/enums';
-import { MAX_DEPOSIT_INPUT_LENGTH, PLACEHOLDER_VALUE_DISPLAY } from '../../lib/constants';
-import { Loader } from '@iota/apps-ui-icons';
+import {
+    MAX_DEPOSIT_INPUT_LENGTH,
+    MINIMUM_WITHDRAW_AMOUNT,
+    PLACEHOLDER_VALUE_DISPLAY,
+} from '../../lib/constants';
+import { Loader, Warning } from '@iota/apps-ui-icons';
 import { CoinSelector } from '../CoinSelector';
 import { IOTA_DECIMALS, IOTA_TYPE_ARG, parseAmount } from '@iota/iota-sdk/utils';
 import { useCoinMetadata } from '@iota/core';
@@ -26,6 +33,10 @@ import { useAvailableBalance } from '../../hooks/useAvailableBalance';
 
 const FROM_LABEL = 'From IOTA EVM';
 const TO_LABEL = 'To IOTA';
+const MINIMUM_WITHDRAW_AMOUNT_NANOS = parseAmount(
+    MINIMUM_WITHDRAW_AMOUNT.toString(),
+    IOTA_DECIMALS,
+);
 
 interface DepositFormProps {
     deposit: () => void;
@@ -67,6 +78,12 @@ export function DepositForm({
 
     const isPayingAllBalance =
         parseAmount(depositAmount, coinMetadata?.decimals ?? IOTA_DECIMALS) === availableBalance;
+
+    const hasInsufficientFundsForWithdrawal =
+        isLayer2WalletConnected &&
+        !isLoadingBalance &&
+        selectedCoinType === IOTA_TYPE_ARG &&
+        availableBalance < MINIMUM_WITHDRAW_AMOUNT_NANOS;
 
     useEffect(() => {
         const isFormIncomplete = Object.values(getValues()).some(
@@ -125,6 +142,15 @@ export function DepositForm({
             <div data-testid="coin-selector">
                 <CoinSelector />
             </div>
+            {hasInsufficientFundsForWithdrawal && (
+                <InfoBox
+                    title="Insufficient funds"
+                    supportingText={`Your account doesn't have enough funds for a withdrawal. The minimum withdrawal amount is ${MINIMUM_WITHDRAW_AMOUNT} IOTA.`}
+                    type={InfoBoxType.Error}
+                    style={InfoBoxStyle.Elevated}
+                    icon={<Warning />}
+                />
+            )}
             <Input
                 label="Amount"
                 type={InputType.NumericFormat}

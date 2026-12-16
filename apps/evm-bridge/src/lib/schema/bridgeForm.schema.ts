@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { BridgeFormInputName } from '../enums';
 import { IOTA_TYPE_ARG, isValidIotaAddress, parseAmount } from '@iota/iota-sdk/utils';
 import BigNumber from 'bignumber.js';
-import { MINIMUM_SEND_AMOUNT } from '../constants';
+import { MINIMUM_WITHDRAW_AMOUNT } from '../constants';
 import { CoinBalance, CoinMetadata } from '@iota/iota-sdk/client';
 
 export function createBridgeFormSchema(
@@ -60,11 +60,10 @@ export function createBridgeFormSchema(
                     });
                 }
 
-                // Validate minimum send amount for IOTA
-                if (selectedCoinType === IOTA_TYPE_ARG && Number(value) < MINIMUM_SEND_AMOUNT) {
+                if (selectedCoinType === IOTA_TYPE_ARG && Number(value) < MINIMUM_WITHDRAW_AMOUNT) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: `Minimum amount for IOTA is ${MINIMUM_SEND_AMOUNT}`,
+                        message: `Minimum withdrawal amount is ${MINIMUM_WITHDRAW_AMOUNT} IOTA`,
                         path: [BridgeFormInputName.DepositAmount],
                     });
                 }
