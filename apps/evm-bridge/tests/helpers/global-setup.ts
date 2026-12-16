@@ -11,8 +11,6 @@ import { STATE_FILE, STATE_DIR } from './paths';
 import { requestFundsFromFaucet } from './transactions';
 import { MNEMONIC_TOOL_COIN } from '../utils/constants';
 import {
-    fundDepostiThenWithdrawIotaTestWallets,
-    fundDepostiThenWithdrawNativeTokenTestWallets,
     fundSendMaxIotaTestWallets,
     fundSendMaxNativeTokenTestWallets,
     getTotalFundingUsage,
@@ -30,15 +28,8 @@ async function globalSetup() {
     const { address: toolCoinAddress, keypair: toolCoinKeypair } =
         deriveAddressFromMnemonic(MNEMONIC_TOOL_COIN);
 
-    const sendMaxIotaWalletsL1 = generateTestWallets();
     const sendMaxIotaWalletsL2 = generateTestWallets();
-
-    const sendMaxNativeTokensWalletsL1 = generateTestWallets();
     const sendMaxNativeTokensWalletsL2 = generateTestWallets();
-
-    const roundTripIotaWallets = generateTestWallets();
-
-    const roundTripNativeTokenWallets = generateTestWallets();
 
     const state: WalletState = {
         global: {
@@ -46,12 +37,8 @@ async function globalSetup() {
             mnemonicL1: globalMnemonicL1,
         },
         tests: {
-            sendMaxIotaAmountL1: sendMaxIotaWalletsL1,
             sendMaxIotaAmountL2: sendMaxIotaWalletsL2,
-            sendMaxNativeTokenAmountL1: sendMaxNativeTokensWalletsL1,
             sendMaxNativeTokenAmountL2: sendMaxNativeTokensWalletsL2,
-            depositThenWithdrawIota: roundTripIotaWallets,
-            depositThenWithdrawNativeToken: roundTripNativeTokenWallets,
         },
     };
 
@@ -69,7 +56,6 @@ async function globalSetup() {
     await fundSendMaxIotaTestWallets(
         globalAddressL1,
         globalKeypair,
-        sendMaxIotaWalletsL1.addressL1,
         sendMaxIotaWalletsL2.addressL2,
     );
 
@@ -78,23 +64,7 @@ async function globalSetup() {
         globalKeypair,
         toolCoinAddress,
         toolCoinKeypair,
-        sendMaxNativeTokensWalletsL1.addressL1,
         sendMaxNativeTokensWalletsL2.addressL2,
-    );
-
-    await fundDepostiThenWithdrawIotaTestWallets(
-        globalAddressL1,
-        globalKeypair,
-        roundTripIotaWallets.addressL1,
-    );
-
-    await fundDepostiThenWithdrawNativeTokenTestWallets(
-        globalAddressL1,
-        globalKeypair,
-        toolCoinAddress,
-        toolCoinKeypair,
-        roundTripNativeTokenWallets.addressL1,
-        roundTripNativeTokenWallets.addressL2,
     );
 }
 
