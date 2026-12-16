@@ -3,7 +3,7 @@
 
 import { useAccount, useBalance } from 'wagmi';
 import { useGasEstimateL2 } from './useGasEstimateL2';
-import { MINIMUM_SEND_AMOUNT } from '../lib/constants';
+import { MINIMUM_WITHDRAW_AMOUNT } from '../lib/constants';
 import { formatEther } from 'viem';
 import { IOTA_DECIMALS, parseAmount } from '@iota/iota-sdk/utils';
 
@@ -25,7 +25,7 @@ export function useAvailableIotaBalanceL2(): {
 
     const layer2TotalBalance = layer2BalanceData?.value || 0n;
 
-    const amount = parseAmount(MINIMUM_SEND_AMOUNT.toString(), IOTA_DECIMALS);
+    const amount = parseAmount(MINIMUM_WITHDRAW_AMOUNT.toString(), IOTA_DECIMALS);
     const { data: gasEstimationData, isPending: isGasEstimationLoading } = useGasEstimateL2({
         address: GENERIC_IOTA_ADDRESS,
         amount,

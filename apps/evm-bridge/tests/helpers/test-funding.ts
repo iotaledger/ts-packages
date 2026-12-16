@@ -2,12 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Ed25519Keypair } from '@iota/iota-sdk/keypairs/ed25519';
-import {
-    sendIotaToAddress,
-    fundL1AddressWithNativeTokens,
-    fundL2AddressWithIscClient,
-} from './transactions';
-import { TOOL_COIN_TYPE } from '../utils/constants';
+import { fundL2AddressWithIscClient } from './transactions';
 
 /**
  * Shared funding state configuration
@@ -16,28 +11,7 @@ import { TOOL_COIN_TYPE } from '../utils/constants';
 export const FUNDING_AMOUNTS = {
     // SendMaxIota test funding
     sendMaxIota: {
-        l1Iota: 2, // IOTA to fund L1 address
-        l2Iota: 2, // IOTA to fund L2 address
-    },
-
-    // SendMaxNativeToken test funding
-    sendMaxNativeToken: {
-        l1Iota: 0.5, // IOTA for gas on L1
-        l1Tool: 3, // TOOL tokens on L1
-        l2Iota: 1, // IOTA for gas on L2
-        l2Tool: 3, // TOOL tokens on L2
-    },
-
-    // DepositThenWithdrawIota test funding
-    depositWithdrawIota: {
-        l1Iota: 4, // IOTA on L1
-    },
-
-    // DepositThenWithdrawNativeToken test funding
-    depositWithdrawNativeToken: {
-        l1Iota: 0.5, // IOTA for gas on L1
-        l1Tool: 4, // TOOL tokens on L1
-        l2Iota: 1, // IOTA for gas on L2
+        l2Iota: 11, // IOTA to fund L2 address, above the 10 IOTA withdrawal minimum
     },
 };
 
@@ -67,84 +41,13 @@ export function getTotalFundingUsage(): { totalIota: number; totalTool: number }
 export async function fundSendMaxIotaTestWallets(
     globalAddress: string,
     globalKeypair: Ed25519Keypair,
-    addressL1: string,
     addressL2: string,
 ): Promise<void> {
     console.log('📝 Funding sendMaxIota test wallets...');
-    const { l1Iota, l2Iota } = FUNDING_AMOUNTS.sendMaxIota;
-
-    // Send IOTA to L1 address for testing max send
-    await sendIotaToAddress(globalAddress, globalKeypair, addressL1, l1Iota);
+    const { l2Iota } = FUNDING_AMOUNTS.sendMaxIota;
 
     // Fund L2 address with IOTA
     await fundL2AddressWithIscClient(globalAddress, globalKeypair, addressL2, l2Iota);
 
     console.log('✅ sendMaxIota test wallets funded successfully');
-}
-
-export async function fundSendMaxNativeTokenTestWallets(
-    globalAddress: string,
-    globalKeypair: Ed25519Keypair,
-    toolCoinAddress: string,
-    toolCoinKeypair: Ed25519Keypair,
-    addressL1: string,
-    addressL2: string,
-): Promise<void> {
-    console.log('📝 Funding sendMaxNativeToken test wallets...');
-    const { l1Iota, l1Tool, l2Iota, l2Tool } = FUNDING_AMOUNTS.sendMaxNativeToken;
-
-    // Send IOTA to L1 address for gas
-    await sendIotaToAddress(globalAddress, globalKeypair, addressL1, l1Iota);
-
-    // Send tool coin to L1 address
-    await fundL1AddressWithNativeTokens(toolCoinAddress, toolCoinKeypair, addressL1, l1Tool);
-
-    // Send IOTA to L2 address for gas
-    await fundL2AddressWithIscClient(globalAddress, globalKeypair, addressL2, l2Iota);
-
-    // Send tool coin to L2 address
-    await fundL2AddressWithIscClient(
-        toolCoinAddress,
-        toolCoinKeypair,
-        addressL2,
-        l2Tool,
-        TOOL_COIN_TYPE,
-    );
-
-    console.log('✅ sendMaxNativeToken test wallets funded successfully');
-}
-
-export async function fundDepostiThenWithdrawIotaTestWallets(
-    globalAddress: string,
-    globalKeypair: Ed25519Keypair,
-    addressL1: string,
-): Promise<void> {
-    console.log('📝 Funding depositThenWithdrawIota test wallets...');
-    const { l1Iota } = FUNDING_AMOUNTS.depositWithdrawIota;
-    // Send IOTA to L1 address for gas
-    await sendIotaToAddress(globalAddress, globalKeypair, addressL1, l1Iota);
-    console.log('✅ depositThenWithdrawIota test wallets funded successfully');
-}
-
-export async function fundDepostiThenWithdrawNativeTokenTestWallets(
-    globalAddress: string,
-    globalKeypair: Ed25519Keypair,
-    toolCoinAddress: string,
-    toolCoinKeypair: Ed25519Keypair,
-    addressL1: string,
-    addressL2: string,
-): Promise<void> {
-    console.log('📝 Funding depositThenWithdrawNativeToken test wallets...');
-    const { l1Iota, l1Tool, l2Iota } = FUNDING_AMOUNTS.depositWithdrawNativeToken;
-
-    // Send IOTA to L1 address for gas
-    await sendIotaToAddress(globalAddress, globalKeypair, addressL1, l1Iota);
-
-    // Send tool coin to L1 address
-    await fundL1AddressWithNativeTokens(toolCoinAddress, toolCoinKeypair, addressL1, l1Tool);
-
-    // Send IOTA to L2 address for gas
-    await fundL2AddressWithIscClient(globalAddress, globalKeypair, addressL2, l2Iota);
-
-    console.log('✅ depositThenWithdrawNativeToken test wallets funded successfully');
 }
