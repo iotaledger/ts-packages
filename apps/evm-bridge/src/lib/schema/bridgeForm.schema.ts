@@ -3,21 +3,17 @@
 
 import { z } from 'zod';
 import { BridgeFormInputName } from '../enums';
-import { isAddress } from 'viem';
 import { IOTA_TYPE_ARG, isValidIotaAddress, parseAmount } from '@iota/iota-sdk/utils';
 import BigNumber from 'bignumber.js';
 import { MINIMUM_SEND_AMOUNT } from '../constants';
 import { CoinBalance, CoinMetadata } from '@iota/iota-sdk/client';
 
 export function createBridgeFormSchema(
-    coinBalancesL1: CoinBalance[],
     coinBalancesL2: CoinBalance[],
-    coinsMetadataL1: Record<string, CoinMetadata | null>,
     coinsMetadataL2: Record<string, CoinMetadata | null>,
 ) {
     return z
         .object({
-            [BridgeFormInputName.IsFromLayer1]: z.boolean().default(true),
             [BridgeFormInputName.IsDepositAddressManualInput]: z.boolean().default(false),
             [BridgeFormInputName.CoinType]: z.string().default(IOTA_TYPE_ARG),
             [BridgeFormInputName.ReceivingAddress]: z.string().trim(),
@@ -35,16 +31,12 @@ export function createBridgeFormSchema(
         })
         .superRefine((data, ctx) => {
             const value = data[BridgeFormInputName.DepositAmount];
-            const isFromLayer1 = data[BridgeFormInputName.IsFromLayer1];
             const selectedCoinType = data[BridgeFormInputName.CoinType];
 
-            const coinMetadata = isFromLayer1
-                ? coinsMetadataL1[selectedCoinType]
-                : coinsMetadataL2[selectedCoinType];
+            const coinMetadata = coinsMetadataL2[selectedCoinType];
 
-            const coinBalances = isFromLayer1 ? coinBalancesL1 : coinBalancesL2;
             const availableBalance =
-                coinBalances.find((balance) => balance.coinType === selectedCoinType)
+                coinBalancesL2.find((balance) => balance.coinType === selectedCoinType)
                     ?.totalBalance || '0';
 
             if (!coinMetadata) {
@@ -78,9 +70,8 @@ export function createBridgeFormSchema(
                 }
             }
 
-            // Validate address based on isFromLayer1
             const address = data[BridgeFormInputName.ReceivingAddress];
-            if (address && !(isFromLayer1 ? isAddress(address) : isValidIotaAddress(address))) {
+            if (address && !isValidIotaAddress(address)) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     message: 'Invalid address',

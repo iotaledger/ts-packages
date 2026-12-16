@@ -10,10 +10,9 @@ import { useSortedCoins } from '../hooks/useSortedCoins';
 
 export function CoinSelector() {
     const { watch, setValue } = useFormContext<DepositFormData>();
-    const { coinType: selectedCoinType, isFromLayer1 } = watch();
+    const { coinType: selectedCoinType } = watch();
 
-    const { sortedCoinsL1, sortedCoinsL2 } = useSortedCoins();
-    const sortedCoins = isFromLayer1 ? sortedCoinsL1 : sortedCoinsL2;
+    const { sortedCoinsL2: sortedCoins } = useSortedCoins();
     const sortedCoinsCoinTypes = sortedCoins.map((coin) => coin.coinType);
 
     useEffect(() => {
@@ -29,7 +28,7 @@ export function CoinSelector() {
             shouldTouch: true,
         });
         // oxlint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(sortedCoinsCoinTypes), isFromLayer1, setValue]);
+    }, [JSON.stringify(sortedCoinsCoinTypes), setValue]);
 
     return (
         <CoreCoinSelector

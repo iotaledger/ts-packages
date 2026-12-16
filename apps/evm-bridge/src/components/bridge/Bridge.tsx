@@ -1,7 +1,7 @@
 // Copyright (c) 2025 IOTA Stiftung
 // SPDX-License-Identifier: Apache-2.0
 
-import { DepositLayer1, DepositLayer2 } from '..';
+import { DepositLayer2 } from '..';
 import { Header } from '@iota/apps-ui-kit';
 import { FormProvider, useForm } from 'react-hook-form';
 import { useMemo } from 'react';
@@ -13,15 +13,13 @@ import { IOTA_TYPE_ARG } from '@iota/iota-sdk/utils';
 import { useSortedCoins } from '../../hooks/useSortedCoins';
 
 export function Bridge() {
-    const { sortedCoinsL1, sortedCoinsL2 } = useSortedCoins();
+    const { sortedCoinsL2 } = useSortedCoins();
 
-    const { metadata: coinsMetadataL1 } = useCoinsMetadata(sortedCoinsL1);
     const { metadata: coinsMetadataL2 } = useCoinsMetadata(sortedCoinsL2);
 
     const formSchema = useMemo(
-        () =>
-            createBridgeFormSchema(sortedCoinsL1, sortedCoinsL2, coinsMetadataL1, coinsMetadataL2),
-        [sortedCoinsL1, sortedCoinsL2, coinsMetadataL1, coinsMetadataL2],
+        () => createBridgeFormSchema(sortedCoinsL2, coinsMetadataL2),
+        [sortedCoinsL2, coinsMetadataL2],
     );
 
     const formMethods = useForm({
@@ -29,11 +27,9 @@ export function Bridge() {
         // oxlint-disable-next-line @typescript-eslint/no-explicit-any
         resolver: zodResolver(formSchema as any),
         defaultValues: {
-            [BridgeFormInputName.IsFromLayer1]: true,
             [BridgeFormInputName.CoinType]: IOTA_TYPE_ARG,
         },
     });
-    const isFromLayer1 = formMethods.watch(BridgeFormInputName.IsFromLayer1);
 
     return (
         <FormProvider {...formMethods}>
@@ -46,8 +42,7 @@ export function Bridge() {
                     </div>
 
                     <div className="p-md--rs">
-                        {!!isFromLayer1 && <DepositLayer1 />}
-                        {!isFromLayer1 && <DepositLayer2 />}
+                        <DepositLayer2 />
                     </div>
                 </div>
             </div>

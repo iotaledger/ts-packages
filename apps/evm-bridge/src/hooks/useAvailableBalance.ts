@@ -5,20 +5,15 @@ import { CoinFormat, IOTA_TYPE_ARG } from '@iota/iota-sdk/utils';
 import { useFormatCoin } from '@iota/core';
 import { useSortedCoins } from './useSortedCoins';
 
-export function useAvailableBalance(
-    coinType: string = IOTA_TYPE_ARG,
-    isFromLayer1: boolean = true,
-): {
+export function useAvailableBalance(coinType: string = IOTA_TYPE_ARG): {
     availableBalance: bigint;
     isLoading: boolean;
     formattedAvailableBalance: string;
     symbol: string;
 } {
-    const { sortedCoinsL1, sortedCoinsL2, isLoadingL1, isLoadingL2 } = useSortedCoins();
+    const { sortedCoinsL2, isLoadingL2 } = useSortedCoins();
 
-    const sortedCoins = isFromLayer1 ? sortedCoinsL1 : sortedCoinsL2;
-
-    const selectedCoinData = sortedCoins?.find((token) => token.coinType === coinType);
+    const selectedCoinData = sortedCoinsL2?.find((token) => token.coinType === coinType);
 
     const selectedCoinBalance = selectedCoinData?.totalBalance
         ? BigInt(selectedCoinData?.totalBalance)
@@ -32,7 +27,7 @@ export function useAvailableBalance(
 
     return {
         availableBalance: selectedCoinBalance,
-        isLoading: isLoadingL1 || isLoadingL2,
+        isLoading: isLoadingL2,
         formattedAvailableBalance: formattedCoin,
         symbol,
     };
