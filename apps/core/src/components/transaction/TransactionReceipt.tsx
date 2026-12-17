@@ -12,6 +12,10 @@ import { TransactionSummary } from './summary';
 import { RenderExplorerLink } from '../../types';
 import { GasFees } from '../gas';
 import { formatDate } from '../../utils';
+import {
+    getTransactionAddressRole,
+    type TransactionAddressRole,
+} from '../../utils/transaction/getTransactionAddressRole';
 
 interface TransactionReceiptProps {
     txn: IotaTransactionBlockResponse;
@@ -28,7 +32,7 @@ export function TransactionReceipt({
 }: TransactionReceiptProps) {
     const { events } = txn;
 
-    const isSender = txn.transaction?.data.sender === activeAddress;
+    const role = getTransactionAddressRole(txn, activeAddress);
 
     const stakeTypeTransaction = events?.find(({ type }) => type === STAKING_REQUEST_EVENT);
     const unstakeTypeTransaction = events?.find(({ type }) => type === UNSTAKING_REQUEST_EVENT);
@@ -38,7 +42,7 @@ export function TransactionReceipt({
             <TransactionStatus
                 success={summary.status === 'success'}
                 timestamp={txn.timestampMs ?? undefined}
-                isIncoming={!isSender}
+                role={role}
             />
             {stakeTypeTransaction || unstakeTypeTransaction ? (
                 <>
@@ -63,7 +67,7 @@ export function TransactionReceipt({
             ) : (
                 <>
                     <TransactionSummary summary={summary} renderExplorerLink={renderExplorerLink} />
-                    {isSender && (
+                    {role === 'sender' && (
                         <GasFees
                             gasSummary={summary?.gas}
                             renderExplorerLink={renderExplorerLink}
@@ -76,17 +80,23 @@ export function TransactionReceipt({
     );
 }
 
+const SUCCESS_MESSAGE: Record<TransactionAddressRole, string> = {
+    sender: 'Successfully sent',
+    recipient: 'Successfully received',
+    uninvolved: 'Transaction successful',
+};
+
 interface TransactionStatusProps {
     success: boolean;
     timestamp?: string;
-    isIncoming?: boolean;
+    role: TransactionAddressRole;
 }
 
-function TransactionStatus({ success, timestamp, isIncoming }: TransactionStatusProps) {
+function TransactionStatus({ success, timestamp, role }: TransactionStatusProps) {
     const txnDate = timestamp
         ? formatDate(Number(timestamp), ['day', 'month', 'year', 'hour', 'minute'])
         : '';
-    const successMessage = isIncoming ? 'Successfully received' : 'Successfully sent';
+    const successMessage = SUCCESS_MESSAGE[role];
     return (
         <InfoBox
             type={success ? InfoBoxType.Success : InfoBoxType.Error}
