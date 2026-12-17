@@ -10,7 +10,7 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { Checkmark, Warning } from '@iota/apps-ui-icons';
 import { InfoBox, InfoBoxType, InfoBoxStyle } from '@iota/apps-ui-kit';
 import type { IotaTransactionBlockResponse } from '@iota/iota-sdk/client';
-import { useGetTransaction } from '@iota/core';
+import { getTransactionAddressRole, useGetTransaction } from '@iota/core';
 
 export function ReceiptPage() {
     const location = useLocation();
@@ -54,6 +54,9 @@ export function ReceiptPage() {
         return <Navigate to="/transactions" replace={true} />;
     }
 
+    // The digest comes from the URL, so the transaction can be any the node will serve.
+    const isUnrelated = !!data && getTransactionAddressRole(data, activeAddress) === 'uninvolved';
+
     return (
         <Loading loading={isPending || isGuardLoading}>
             <Overlay
@@ -64,19 +67,41 @@ export function ReceiptPage() {
                 closeIcon={<Checkmark fill="currentColor" className="text-iota-light h-8 w-8" />}
             >
                 {isError ? (
-                    <div className="mb-2 flex h-full w-full items-center justify-center p-2">
-                        <InfoBox
-                            type={InfoBoxType.Error}
-                            title="Something went wrong"
-                            supportingText={error?.message ?? 'An error occurred'}
-                            icon={<Warning />}
-                            style={InfoBoxStyle.Default}
-                        />
-                    </div>
+                    <ReceiptMessage
+                        type={InfoBoxType.Error}
+                        title="Something went wrong"
+                        supportingText={error?.message ?? 'An error occurred'}
+                    />
+                ) : isUnrelated ? (
+                    <ReceiptMessage
+                        type={InfoBoxType.Warning}
+                        title="Transaction not related to this account"
+                        supportingText="This transaction does not involve the active account."
+                    />
                 ) : (
                     data && <ReceiptCard txn={data} activeAddress={activeAddress} />
                 )}
             </Overlay>
         </Loading>
+    );
+}
+
+interface ReceiptMessageProps {
+    type: InfoBoxType;
+    title: string;
+    supportingText: string;
+}
+
+function ReceiptMessage({ type, title, supportingText }: ReceiptMessageProps) {
+    return (
+        <div className="mb-2 flex h-full w-full items-center justify-center p-2">
+            <InfoBox
+                type={type}
+                title={title}
+                supportingText={supportingText}
+                icon={<Warning />}
+                style={InfoBoxStyle.Default}
+            />
+        </div>
     );
 }
