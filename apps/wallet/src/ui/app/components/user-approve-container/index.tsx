@@ -96,7 +96,7 @@ export function UserApproveContainer({
                                     handleOnResponse(true);
                                 }}
                                 icon={(submitting || approveLoading) && <LoadingIndicator />}
-                                disabled={approveDisabled}
+                                disabled={approveDisabled || submitting}
                                 text={approveTitle}
                             />
                         </div>
